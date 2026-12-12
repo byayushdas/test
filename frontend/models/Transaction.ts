@@ -1,19 +1,52 @@
-import mongoose, { Schema, Document, Model } from 'mongoose';
+import { backendRequest } from '../lib/backendApi';
+import type {
+  FinancialTransactionStatus,
+  FinancialTransactionType,
+  PaymentStatus,
+  TableRow,
+} from '../types/database';
 
-export interface ITransaction extends Document {
-  cropId: mongoose.Types.ObjectId | string;
-  senderRole: string;
-  receiverRole: string;
-  blockchainHash?: string;
-  timestamp: Date;
-}
+export type {
+  PaymentStatus,
+  FinancialTransactionType,
+  FinancialTransactionStatus,
+};
 
-const TransactionSchema: Schema = new Schema({
-  cropId: { type: Schema.Types.ObjectId, ref: 'Crop', required: true },
-  senderRole: { type: String, required: true },
-  receiverRole: { type: String, required: true },
-  blockchainHash: { type: String },
-  timestamp: { type: Date, default: Date.now },
-});
+export type Payment = TableRow<'payments'>;
+export type FinancialTransaction = TableRow<'financial_transactions'>;
 
-export default (mongoose.models.Transaction as Model<ITransaction>) || mongoose.model<ITransaction>('Transaction', TransactionSchema);
+export const PaymentModel = {
+  endpoint: '/api/payments',
+
+  createGatewayOrder(payload: { amount: number; currency?: string; receipt?: string }) {
+    return backendRequest('/api/payments/create-order', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  verifyGatewayPayment(payload: Record<string, any>) {
+    return backendRequest('/api/payments/verify', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  findByOrderId(orderId: string): Promise<Payment[]> {
+    return backendRequest<Payment[]>(
+      `/api/payments/order/${encodeURIComponent(orderId)}`
+    );
+  },
+};
+
+export const FinancialTransactionModel = {
+  endpoint: '/api/v1/wallet/transactions',
+
+  findByUserId(userId: string) {
+    return backendRequest<any[]>(
+      `/api/v1/wallet/transactions?userId=${encodeURIComponent(userId)}`
+    );
+  },
+};
+
+export default FinancialTransactionModel;

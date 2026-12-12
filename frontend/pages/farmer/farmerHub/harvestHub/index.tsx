@@ -53,7 +53,7 @@ export default function HarvestHub() {
   const { data: session } = useSession();
   const farmerId = (session?.user as any)?.id || (session?.user as any)?.farmerId || "";
   const roleId = (session?.user as any)?.roleId || "";
-  const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5001";
+  const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "";
 
 
   // Form State

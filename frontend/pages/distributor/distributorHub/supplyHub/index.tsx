@@ -48,7 +48,7 @@ export default function SupplyHubPage() {
   const { data: session } = useSession();
   const distributorId = (session?.user as any)?.id || (session?.user as any)?.distributorId || "";
   const roleId = (session?.user as any)?.roleId || "";
-  const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5001";
+  const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "";
 
   // Initial inventory initialized as empty array
   const [inventory, setInventory] = useState<InventoryItem[]>([]);

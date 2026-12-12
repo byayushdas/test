@@ -19,7 +19,7 @@ import {
 import ShipmentCard from "@/components/shared/ShipmentCard";
 import Pagination from "@/components/shared/Pagination";
 
-const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5001";
+const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "";
 
 interface ShipmentItem {
   id: string;

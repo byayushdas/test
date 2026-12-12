@@ -220,7 +220,7 @@ export default function RetailerCartPage() {
               const confirmedData = verifyRes.data || verifyRes;
 
               // 5. Call Checkout API to deduct inventory, create POs & Transactions
-              const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5001";
+              const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "";
               const checkoutRes = await fetch(`${BACKEND_URL}/api/v1/orders/checkout`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },

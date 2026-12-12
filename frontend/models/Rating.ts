@@ -1,24 +1,33 @@
-import mongoose, { Schema, Document, Model } from 'mongoose';
+import { backendRequest } from '../lib/backendApi';
+import type { TableRow } from '../types/database';
+import { createBackendModel } from './_base';
 
-export interface IRating extends Document {
-  value: number;
-  comment?: string;
-  reviewerId: mongoose.Types.ObjectId | string;
-  revieweeId: mongoose.Types.ObjectId | string;
-  requestId?: mongoose.Types.ObjectId | string;
-  createdAt: Date;
-}
+export type Rating = TableRow<'ratings'>;
 
-const RatingSchema: Schema = new Schema({
-  value: { type: Number, required: true },
-  comment: { type: String },
-  reviewerId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-  revieweeId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-  requestId: { type: Schema.Types.ObjectId, ref: 'Request' },
-  createdAt: { type: Date, default: Date.now },
-});
+export const RatingModel = {
+  ...createBackendModel<Rating>('/api/v1/ratings'),
 
-// Adding compound index as in Prisma: @@unique([reviewerId, requestId])
-RatingSchema.index({ reviewerId: 1, requestId: 1 }, { unique: true });
+  findByRevieweeId(revieweeId: string): Promise<Rating[]> {
+    return backendRequest<Rating[]>(
+      `/api/v1/ratings?revieweeId=${encodeURIComponent(revieweeId)}`
+    );
+  },
 
-export default (mongoose.models.Rating as Model<IRating>) || mongoose.model<IRating>('Rating', RatingSchema);
+  findByOrderId(orderId: string): Promise<Rating[]> {
+    return backendRequest<Rating[]>(
+      `/api/v1/ratings?orderId=${encodeURIComponent(orderId)}`
+    );
+  },
+
+  submitRating(payload: {
+    reviewerId: string;
+    revieweeId: string;
+    orderId: string;
+    value: number;
+    comment?: string;
+  }): Promise<Rating> {
+    return this.create(payload as any);
+  },
+};
+
+export default RatingModel;

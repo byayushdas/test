@@ -1,11 +1,14 @@
 import type { NextConfig } from "next";
-import path from "path";
 
 const nextConfig: NextConfig = {
-  /* config options here */
   reactStrictMode: true,
-  turbopack: {
-    root: path.join(process.cwd(), ".."),
+  images: {
+    remotePatterns: [
+      {
+        protocol: 'https',
+        hostname: '**.supabase.co',
+      },
+    ],
   },
   async redirects() {
     return [
@@ -19,7 +22,6 @@ const nextConfig: NextConfig = {
         destination: '/processor/processorHub/dashboard',
         permanent: false,
       },
-
       {
         source: '/distributor',
         destination: '/distributor/distributorHub/dashboard',
@@ -30,7 +32,6 @@ const nextConfig: NextConfig = {
         destination: '/retailer/retailerHub/dashboard',
         permanent: false,
       },
-
     ];
   },
 };

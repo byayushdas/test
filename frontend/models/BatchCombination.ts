@@ -1,17 +1,31 @@
-import mongoose, { Schema, Document, Model } from 'mongoose';
+import { backendRequest } from '../lib/backendApi';
+import type { TableRow } from '../types/database';
 
-export interface IBatchCombination extends Document {
-  childCropId: mongoose.Types.ObjectId | string;
-  parentCropId: mongoose.Types.ObjectId | string;
-  createdAt: Date;
+export type BatchLineage = TableRow<'batch_lineage'>;
+
+export interface BatchLineageResponse {
+  parents: BatchLineage[];
+  children: BatchLineage[];
 }
 
-const BatchCombinationSchema: Schema = new Schema({
-  childCropId: { type: Schema.Types.ObjectId, ref: 'Crop', required: true },
-  parentCropId: { type: Schema.Types.ObjectId, ref: 'Crop', required: true },
-  createdAt: { type: Date, default: Date.now },
-});
+export const BatchLineageModel = {
+  endpoint: '/api/v1/batches',
 
-BatchCombinationSchema.index({ childCropId: 1, parentCropId: 1 }, { unique: true });
+  async findByBatchId(batchId: string): Promise<BatchLineageResponse> {
+    return backendRequest<BatchLineageResponse>(
+      `/api/v1/batches/${encodeURIComponent(batchId)}/lineage`
+    );
+  },
 
-export default (mongoose.models.BatchCombination as Model<IBatchCombination>) || mongoose.model<IBatchCombination>('BatchCombination', BatchCombinationSchema);
+  async findParentsByChild(childBatchId: string): Promise<BatchLineage[]> {
+    const res = await this.findByBatchId(childBatchId);
+    return res.parents || [];
+  },
+
+  async findChildrenByParent(parentBatchId: string): Promise<BatchLineage[]> {
+    const res = await this.findByBatchId(parentBatchId);
+    return res.children || [];
+  },
+};
+
+export default BatchLineageModel;

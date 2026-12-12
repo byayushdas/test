@@ -47,7 +47,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
 
   useEffect(() => {
     if (session?.user?.id) {
-      fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5001'}/api/profile/${session.user.id}`)
+      fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL || ""}/api/profile/${session.user.id}`)
         .then(res => res.json())
         .then(profileJson => {
           if (profileJson.success && profileJson.data) {

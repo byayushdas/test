@@ -1,21 +1,33 @@
-import mongoose, { Schema, Document, Model } from 'mongoose';
+import { backendRequest } from '../lib/backendApi';
+import type { BatchEventType, ProcessingStatus, TableRow } from '../types/database';
 
-export interface IBatchHistory extends Document {
-  cropId: mongoose.Types.ObjectId | string;
-  sender: string;
-  receiver: string;
-  deliveryDate: Date;
-  transactionHash?: string;
-  createdAt: Date;
-}
+export type { BatchEventType, ProcessingStatus };
 
-const BatchHistorySchema: Schema = new Schema({
-  cropId: { type: Schema.Types.ObjectId, ref: 'Crop', required: true },
-  sender: { type: String, required: true },
-  receiver: { type: String, required: true },
-  deliveryDate: { type: Date, required: true },
-  transactionHash: { type: String },
-  createdAt: { type: Date, default: Date.now },
-});
+export type BatchEvent = TableRow<'batch_events'>;
+export type ProcessingRecord = TableRow<'processing_records'>;
 
-export default (mongoose.models.BatchHistory as Model<IBatchHistory>) || mongoose.model<IBatchHistory>('BatchHistory', BatchHistorySchema);
+export const BatchEventModel = {
+  endpoint: '/api/v1/batches',
+
+  findByBatchId(batchId: string): Promise<BatchEvent[]> {
+    return backendRequest<BatchEvent[]>(
+      `/api/v1/batches/${encodeURIComponent(batchId)}/events`
+    );
+  },
+};
+
+export const ProcessingRecordModel = {
+  endpoint: '/api/v1/batches/processing-records',
+
+  findAll(): Promise<ProcessingRecord[]> {
+    return backendRequest<ProcessingRecord[]>('/api/v1/batches/processing-records');
+  },
+
+  findByProcessorId(processorId: string): Promise<ProcessingRecord[]> {
+    return backendRequest<ProcessingRecord[]>(
+      `/api/v1/batches/processing-records?processorId=${encodeURIComponent(processorId)}`
+    );
+  },
+};
+
+export default BatchEventModel;

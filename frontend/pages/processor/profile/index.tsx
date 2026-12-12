@@ -28,9 +28,7 @@ export default function ProcessorProfilePage() {
   const [profileImage, setProfileImage] = useState("");
   const [aadhaarNumber, setAadhaarNumber] = useState("");
   const [aadhaarFront, setAadhaarFront] = useState("");
-  const [aadhaarFrontPublicId, setAadhaarFrontPublicId] = useState("");
   const [aadhaarBack, setAadhaarBack] = useState("");
-  const [aadhaarBackPublicId, setAadhaarBackPublicId] = useState("");
 
   const [facilityName, setFacilityName] = useState("");
   const [facilityLocation, setFacilityLocation] = useState("");
@@ -150,10 +148,8 @@ export default function ProcessorProfilePage() {
         const data = await res.json();
         if (type === "aadhaar_front") {
           setAadhaarFront(data.url);
-          if (data.publicId) setAadhaarFrontPublicId(data.publicId);
         } else if (type === "aadhaar_back") {
           setAadhaarBack(data.url);
-          if (data.publicId) setAadhaarBackPublicId(data.publicId);
         } else if (type === "profile") {
           setProfileImage(data.url);
         }
@@ -200,9 +196,7 @@ export default function ProcessorProfilePage() {
           kycDetails: {
             aadhaarNumber,
             aadhaarFront,
-            aadhaarFrontPublicId,
             aadhaarBack,
-            aadhaarBackPublicId,
             submitKyc: true,
           },
           processorDetails: {

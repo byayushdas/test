@@ -1,17 +1,36 @@
-import mongoose, { Schema, Document, Model } from 'mongoose';
+import { backendRequest } from '../lib/backendApi';
+import type { TableRow } from '../types/database';
+import { createBackendModel } from './_base';
 
-export interface IMessage extends Document {
-  senderId: mongoose.Types.ObjectId | string;
-  receiverId: mongoose.Types.ObjectId | string;
-  content: string;
-  timestamp: Date;
-}
+export type Message = TableRow<'messages'>;
 
-const MessageSchema: Schema = new Schema({
-  senderId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-  receiverId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-  content: { type: String, required: true },
-  timestamp: { type: Date, default: Date.now },
-});
+export const MessageModel = {
+  ...createBackendModel<Message>('/api/v1/messages'),
 
-export default (mongoose.models.Message as Model<IMessage>) || mongoose.model<IMessage>('Message', MessageSchema);
+  findInbox(userId: string) {
+    return backendRequest<any[]>(
+      `/api/v1/messages/inbox?userId=${encodeURIComponent(userId)}`
+    );
+  },
+
+  findConversation(userAId: string, userBId: string): Promise<Message[]> {
+    return backendRequest<Message[]>(
+      `/api/v1/messages?userId=${encodeURIComponent(userAId)}&otherUserId=${encodeURIComponent(userBId)}`
+    );
+  },
+
+  send(payload: { senderId: string; receiverId: string; content: string }): Promise<Message> {
+    return backendRequest<Message>('/api/v1/messages', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  markAsRead(id: string): Promise<Message> {
+    return backendRequest<Message>(`/api/v1/messages/${encodeURIComponent(id)}/read`, {
+      method: 'PUT',
+    });
+  },
+};
+
+export default MessageModel;

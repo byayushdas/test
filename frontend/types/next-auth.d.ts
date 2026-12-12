@@ -1,4 +1,4 @@
-import NextAuth, { DefaultSession } from "next-auth"
+import { DefaultSession } from "next-auth";
 
 declare module "next-auth" {
   interface Session {
@@ -8,8 +8,9 @@ declare module "next-auth" {
       walletAddress: string | null;
       farmerId?: string;
       processorId?: string;
-      adminId?: string;
-    } & DefaultSession["user"]
+      distributorId?: string;
+      retailerId?: string;
+    } & DefaultSession["user"];
   }
 
   interface User {
@@ -17,7 +18,8 @@ declare module "next-auth" {
     walletAddress: string | null;
     farmerId?: string;
     processorId?: string;
-    adminId?: string;
+    distributorId?: string;
+    retailerId?: string;
   }
 }
 
@@ -28,6 +30,7 @@ declare module "next-auth/jwt" {
     walletAddress: string | null;
     farmerId?: string;
     processorId?: string;
-    adminId?: string;
+    distributorId?: string;
+    retailerId?: string;
   }
 }

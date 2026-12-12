@@ -8,7 +8,7 @@ import { ClipboardList, CheckCircle2, Loader2 } from "lucide-react";
 import OrderCard, { SharedOrderItem } from "@/components/shared/OrderCard";
 import Pagination from "@/components/shared/Pagination";
 
-const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5001";
+const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "";
 
 export default function ProcessorOrders() {
   const { data: session } = useSession();

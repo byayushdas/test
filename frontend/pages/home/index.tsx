@@ -18,7 +18,6 @@ export default function Home() {
     switch (role) {
       case "FARMER": return "/farmer/farmerHub/dashboard";
       case "PROCESSOR": return "/processor/processorHub/dashboard";
-      case "ADMIN": return "/admin/adminHub/dashboard";
       case "DISTRIBUTOR": return "/distributor";
       case "RETAILER": return "/retailer";
       default: return null;

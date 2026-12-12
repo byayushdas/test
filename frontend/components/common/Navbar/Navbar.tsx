@@ -134,7 +134,7 @@ export default function Navbar() {
           }
 
           // Fetch robust profile status for warning
-          const profileRes = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5001'}/api/profile/${userId}`);
+          const profileRes = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL || ""}/api/profile/${userId}`);
           if (profileRes.ok) {
             const profileJson = await profileRes.json();
             if (profileJson.success && profileJson.data) {
@@ -374,13 +374,6 @@ export default function Navbar() {
                   </div>
                 )}
 
-                {/* Admin Portal Link */}
-                {userRole === "ADMIN" && (
-                  <Link href="/admin" className="flex items-center gap-1 text-[#00d26a] font-bold hover:underline">
-                    <ShieldCheck className="w-4 h-4" />
-                    Admin KYC
-                  </Link>
-                )}
               </div>
             )}
 
@@ -450,7 +443,7 @@ export default function Navbar() {
                       <span>Wallet</span>
                     </Link>
 
-                    {profileId && userRole !== "ADMIN" && (
+                    {profileId && (
                       <Link 
                         href={userRole ? `/${userRole.toLowerCase()}/profile` : `/profile/${profileId}`}
                         className="flex items-center gap-1.5 bg-white/5 hover:bg-white/10 border border-white/10 px-3 py-1.5 rounded-xl text-xs font-bold text-stone-200 transition"
@@ -593,7 +586,7 @@ export default function Navbar() {
   );
 }
 
-const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5001";
+const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "";
 
 function NotificationBell({ userId, isOpen, onToggle, onClose, isCreamTheme, isScrolled }: { userId: string; isOpen: boolean; onToggle: () => void; onClose: () => void; isCreamTheme?: boolean; isScrolled?: boolean }) {
   const [notifications, setNotifications] = useState<any[]>([]);

@@ -68,7 +68,7 @@ export default function AuthModal({ isOpen, onClose, initialModeIsSignUp = false
     try {
       if (isSignUp) {
         // Signup
-        const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5001";
+        const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "";
         const res = await fetch(`${BACKEND_URL}/api/auth/signup`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },

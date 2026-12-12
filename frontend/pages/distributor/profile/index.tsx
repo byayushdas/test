@@ -23,9 +23,7 @@ export default function DistributorProfilePage() {
   const [name, setName] = useState("");
   const [aadhaarNumber, setAadhaarNumber] = useState("");
   const [aadhaarFront, setAadhaarFront] = useState("");
-  const [aadhaarFrontPublicId, setAadhaarFrontPublicId] = useState("");
   const [aadhaarBack, setAadhaarBack] = useState("");
-  const [aadhaarBackPublicId, setAadhaarBackPublicId] = useState("");
 
   const [companyName, setCompanyName] = useState("");
   const [location, setLocation] = useState("");
@@ -143,10 +141,8 @@ export default function DistributorProfilePage() {
         const data = await res.json();
         if (type === "aadhaar_front") {
           setAadhaarFront(data.url);
-          if (data.publicId) setAadhaarFrontPublicId(data.publicId);
         } else if (type === "aadhaar_back") {
           setAadhaarBack(data.url);
-          if (data.publicId) setAadhaarBackPublicId(data.publicId);
         }
         setMessage({ type: "success", text: "Image uploaded successfully." });
       }
@@ -190,9 +186,7 @@ export default function DistributorProfilePage() {
           kycDetails: {
             aadhaarNumber,
             aadhaarFront,
-            aadhaarFrontPublicId,
             aadhaarBack,
-            aadhaarBackPublicId,
             submitKyc: true,
           },
           distributorDetails: {

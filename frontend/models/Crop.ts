@@ -1,27 +1,41 @@
-import mongoose, { Schema, Document, Model } from 'mongoose';
+import { backendRequest } from '../lib/backendApi';
+import type { BatchStatus, SupplyChainStage, TableInsert, TableRow, TableUpdate } from '../types/database';
+import { createBackendModel } from './_base';
 
-export interface ICrop extends Document {
-  batchId?: string;
-  name: string;
-  quantity: number;
-  harvestDate: Date;
-  farmerId: mongoose.Types.ObjectId | string;
-  currentOwnerId: mongoose.Types.ObjectId | string;
-  parentCropId?: mongoose.Types.ObjectId | string;
-  isListed: boolean;
-  createdAt: Date;
-  updatedAt: Date;
-}
+export type { SupplyChainStage, BatchStatus };
 
-const CropSchema: Schema = new Schema({
-  batchId: { type: String, unique: true, sparse: true },
-  name: { type: String, required: true },
-  quantity: { type: Number, required: true },
-  harvestDate: { type: Date, required: true },
-  farmerId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-  currentOwnerId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-  parentCropId: { type: Schema.Types.ObjectId, ref: 'Crop' },
-  isListed: { type: Boolean, default: true },
-}, { timestamps: true });
+export type Product = TableRow<'products'>;
+export type ProductInsert = TableInsert<'products'>;
+export type ProductUpdate = TableUpdate<'products'>;
 
-export default (mongoose.models.Crop as Model<ICrop>) || mongoose.model<ICrop>('Crop', CropSchema);
+export type Batch = TableRow<'batches'>;
+export type BatchInsert = TableInsert<'batches'>;
+export type BatchUpdate = TableUpdate<'batches'>;
+
+export const ProductModel = {
+  ...createBackendModel<Product, ProductInsert, ProductUpdate>('/api/v1/products'),
+
+  findByCategory(category: string): Promise<Product[]> {
+    return backendRequest<Product[]>(
+      `/api/v1/products?category=${encodeURIComponent(category)}`
+    );
+  },
+};
+
+export const BatchModel = {
+  ...createBackendModel<any, Record<string, any>, Record<string, any>>('/api/v1/batches'),
+
+  findByBatchCode(batchCode: string) {
+    return this.findById(batchCode);
+  },
+
+  findByOwner(ownerId: string, stage?: SupplyChainStage) {
+    return this.findAll({ query: { ownerId, stage } });
+  },
+
+  findListed(stage?: SupplyChainStage) {
+    return this.findAll({ query: { status: 'LISTED', stage } });
+  },
+};
+
+export default BatchModel;

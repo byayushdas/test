@@ -1,107 +1,81 @@
-import { NextApiRequest, NextApiResponse } from "next";
-import dbConnect from "../../../lib/db";
-import User from "../../../models/User";
-import bcrypt from "bcrypt";
+import type { NextApiRequest, NextApiResponse } from 'next';
+import { supabaseAdmin } from '@/lib/supabaseServer';
+import { ProfileRepo } from '@/server/dbModels';
+import { generateUniqueId } from '@/server/supplyChain';
+import type { UserRole } from '@/types/database';
+
+const ALLOWED_ROLES: UserRole[] = ['FARMER', 'PROCESSOR', 'DISTRIBUTOR', 'RETAILER'];
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  if (req.method !== "POST") {
-    return res.status(405).json({ message: "Method not allowed" });
+  if (req.method !== 'POST') {
+    return res.status(405).json({ message: 'Method not allowed' });
   }
 
   try {
     const { name, email, password, role } = req.body;
 
     if (!name || !email || !password || !role) {
-      return res.status(400).json({ message: "Missing required fields" });
+      return res.status(400).json({ message: 'Missing required fields' });
     }
 
-    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const normalizedRole = String(role).trim().toUpperCase() as UserRole;
 
-    await dbConnect();
+    if (!ALLOWED_ROLES.includes(normalizedRole)) {
+      return res.status(400).json({ message: 'Invalid role selected' });
+    }
 
-    const existingUser = await User.findOne({ email: normalizedEmail });
-
+    const existingUser = await ProfileRepo.findByEmail(normalizedEmail);
     if (existingUser) {
-      return res.status(400).json({ message: "User already exists with this email" });
+      return res.status(400).json({ message: 'user already registered' });
     }
 
-    const hashedPassword = await bcrypt.hash(password, 10);
-
-    let uniqueId: string | undefined = undefined;
-    if (role === "FARMER") {
-      const lastUser = await User.findOne({ role: "FARMER", uniqueId: { $ne: null } })
-        .sort({ uniqueId: -1 });
-
-      let nextNum = 1;
-      if (lastUser && lastUser.uniqueId) {
-        const match = lastUser.uniqueId.match(/S2S-FRM-(\d+)/);
-        if (match) {
-          nextNum = parseInt(match[1]) + 1;
-        }
-      }
-      uniqueId = `S2S-FRM-${String(nextNum).padStart(4, '0')}`;
-    } else if (role === "PROCESSOR") {
-      const lastUser = await User.findOne({ role: "PROCESSOR", uniqueId: { $ne: null } })
-        .sort({ uniqueId: -1 });
-
-      let nextNum = 1;
-      if (lastUser && lastUser.uniqueId) {
-        const match = lastUser.uniqueId.match(/S2S-PRC-(\d+)/);
-        if (match) {
-          nextNum = parseInt(match[1]) + 1;
-        }
-      }
-      uniqueId = `S2S-PRC-${String(nextNum).padStart(4, '0')}`;
-    } else if (role === "DISTRIBUTOR") {
-      const lastUser = await User.findOne({ role: "DISTRIBUTOR", uniqueId: { $ne: null } })
-        .sort({ uniqueId: -1 });
-
-      let nextNum = 1;
-      if (lastUser && lastUser.uniqueId) {
-        const match = lastUser.uniqueId.match(/S2S-DST-(\d+)/);
-        if (match) {
-          nextNum = parseInt(match[1]) + 1;
-        }
-      }
-      uniqueId = `S2S-DST-${String(nextNum).padStart(4, '0')}`;
-    } else if (role === "RETAILER") {
-      const lastUser = await User.findOne({ role: "RETAILER", uniqueId: { $ne: null } })
-        .sort({ uniqueId: -1 });
-
-      let nextNum = 1;
-      if (lastUser && lastUser.uniqueId) {
-        const match = lastUser.uniqueId.match(/S2S-RET-(\d+)/);
-        if (match) {
-          nextNum = parseInt(match[1]) + 1;
-        }
-      }
-      uniqueId = `S2S-RET-${String(nextNum).padStart(4, '0')}`;
-    } else if (role === "ADMIN") {
-      const lastUser = await User.findOne({ role: "ADMIN", uniqueId: { $ne: null } })
-        .sort({ uniqueId: -1 });
-
-      let nextNum = 1;
-      if (lastUser && lastUser.uniqueId) {
-        const match = lastUser.uniqueId.match(/S2S-ADM-(\d+)/);
-        if (match) {
-          nextNum = parseInt(match[1]) + 1;
-        }
-      }
-      uniqueId = `S2S-ADM-${String(nextNum).padStart(4, '0')}`;
-    }
-
-    const user = await User.create({
-      name,
+    const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
       email: normalizedEmail,
-      password: hashedPassword,
-      role,
-      uniqueId,
-      regDate: new Date()
+      password: String(password),
+      email_confirm: true,
+      user_metadata: {
+        name: String(name).trim(),
+        role: normalizedRole,
+      },
     });
 
-    return res.status(201).json({ message: "User created successfully", userId: user._id });
+    if (authError || !authData?.user) {
+      const msg = authError?.message || 'Failed to create user';
+      const statusCode = msg.toLowerCase().includes('already') ? 400 : 500;
+      return res.status(statusCode).json({ message: msg });
+    }
+
+    const uniqueId = await generateUniqueId(normalizedRole);
+    const existingProfile = await ProfileRepo.findById(authData.user.id);
+
+    const profile = existingProfile
+      ? await ProfileRepo.updateById(authData.user.id, {
+          name: String(name).trim(),
+          role: normalizedRole,
+          unique_id: uniqueId,
+        })
+      : await ProfileRepo.create({
+          id: authData.user.id,
+          name: String(name).trim(),
+          email: normalizedEmail,
+          role: normalizedRole,
+          unique_id: uniqueId,
+        });
+
+    return res.status(201).json({
+      message: 'User created successfully',
+      userId: profile.id,
+      user: {
+        id: profile.id,
+        name: profile.name,
+        role: profile.role,
+        email: profile.email,
+        uniqueId: profile.unique_id,
+      },
+    });
   } catch (error) {
-    console.error("Signup error:", error);
-    return res.status(500).json({ message: "Internal server error" });
+    console.error('Signup error:', error);
+    return res.status(500).json({ message: 'Internal server error' });
   }
 }

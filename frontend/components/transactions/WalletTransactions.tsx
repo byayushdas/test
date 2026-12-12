@@ -84,7 +84,7 @@ export default function WalletTransactions({ role }: WalletTransactionsProps) {
         setLoading(true);
         const userId = (session?.user as any)?.id || (session?.user as any)?.farmerId || "";
         if (!userId) return;
-        const res = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5001"}/api/v1/wallet/transactions?userId=${userId}`);
+        const res = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL || ""}/api/v1/wallet/transactions?userId=${userId}`);
         if (res.ok) {
           const json = await res.json();
           if (json.success) {
