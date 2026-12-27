@@ -44,7 +44,7 @@ export const authOptions: NextAuthOptions = {
           distributorId: profile.role === 'DISTRIBUTOR' ? uniqueId : undefined,
           retailerId: profile.role === 'RETAILER' ? uniqueId : undefined,
           walletAddress: null,
-          image: null,
+          image: profile.profile_photo_url || null,
         };
       },
     }),

@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import ShipmentCard from "@/components/shared/ShipmentCard";
 import Pagination from "@/components/shared/Pagination";
+import RateOrderModal from "@/components/profile/RateOrderModal";
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "";
 
@@ -34,6 +35,8 @@ interface ShipmentItem {
   value: string;
   sourceOrDestination: string;
   senderName: string;
+  counterpartyId?: string;
+  counterpartyName?: string;
   dispatchedDate: string;
   estimatedDelivery: string;
   status: "IN_TRANSIT" | "DELIVERED" | "REJECTED" | "ACCEPTED";
@@ -58,6 +61,7 @@ export default function ProcessorShipmentsPage() {
   const [outgoingShipments, setOutgoingShipments] = useState<ShipmentItem[]>([]);
 
   const [notification, setNotification] = useState<string | null>(null);
+  const [rateModalItem, setRateModalItem] = useState<ShipmentItem | null>(null);
   const processorId = (session?.user as any)?.id || (session?.user as any)?.processorId || "";
 
   useEffect(() => {
@@ -76,6 +80,8 @@ export default function ProcessorShipmentsPage() {
               value: `₹ ${s.totalAmount?.toLocaleString() || 0}`,
               sourceOrDestination: s.sellerName || "Farmer",
               senderName: s.sellerName || "Farmer",
+              counterpartyId: s.sellerId,
+              counterpartyName: s.sellerName || "Farmer",
               dispatchedDate: s.dispatchedAt ? new Date(s.dispatchedAt).toLocaleDateString() : "",
               estimatedDelivery: "Today, 4:30 PM",
               status: s.deliveryStatus === "DISPATCHED" ? "IN_TRANSIT" : s.deliveryStatus,
@@ -106,6 +112,8 @@ export default function ProcessorShipmentsPage() {
               value: `₹ ${s.totalAmount?.toLocaleString() || 0}`,
               sourceOrDestination: s.buyerName || "Distributor Corp",
               senderName: "Processor",
+              counterpartyId: s.buyerId,
+              counterpartyName: s.buyerName || "Distributor",
               dispatchedDate: s.dispatchedAt ? new Date(s.dispatchedAt).toLocaleDateString() : "",
               estimatedDelivery: "Today, 4:30 PM",
               status: s.deliveryStatus === "DISPATCHED" ? "IN_TRANSIT" : s.deliveryStatus,
@@ -306,6 +314,7 @@ export default function ProcessorShipmentsPage() {
                 activeSignal={typeof activeSignal !== "undefined" ? activeSignal : "NONE"}
                 onAccept={typeof handleAcceptDelivery !== "undefined" ? handleAcceptDelivery : undefined}
                 onReject={typeof setRejectModalItem !== "undefined" ? (id) => setRejectModalItem(filteredList.find(s => s.id === id) || null) : undefined}
+                onRate={shp.counterpartyId ? () => setRateModalItem(shp) : undefined}
               />
             ))}
               <Pagination 
@@ -322,6 +331,21 @@ export default function ProcessorShipmentsPage() {
       </div>
 
       {/* REJECTION REASON MODAL WITH PROFESSIONAL UI & WRITTEN SECTION FOR OTHER */}
+      {rateModalItem && rateModalItem.counterpartyId && processorId && (
+        <RateOrderModal
+          isOpen={Boolean(rateModalItem)}
+          onClose={() => setRateModalItem(null)}
+          reviewerId={processorId}
+          revieweeId={rateModalItem.counterpartyId}
+          revieweeName={rateModalItem.counterpartyName || rateModalItem.sourceOrDestination}
+          orderId={rateModalItem.rawId || rateModalItem.id}
+          orderLabel={rateModalItem.id}
+          onSuccess={(msg) => {
+            setNotification(msg);
+            setTimeout(() => setNotification(null), 4000);
+          }}
+        />
+      )}
       {rejectModalItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#FFFCF5]/85 backdrop-blur-md">
           <div className="bg-[#FFFCF5] border border-[#DADFCF] rounded-[24px] p-6 sm:p-8 max-w-xl w-full space-y-6 shadow-2xl animate-in zoom-in-95 duration-200">

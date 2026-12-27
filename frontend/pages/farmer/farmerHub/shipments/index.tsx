@@ -18,16 +18,20 @@ import {
 } from "lucide-react";
 import ShipmentCard from "@/components/shared/ShipmentCard";
 import Pagination from "@/components/shared/Pagination";
+import RateOrderModal from "@/components/profile/RateOrderModal";
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "";
 
 interface ShipmentItem {
   id: string;
+  rawId?: string;
   batchId: string;
   cropName: string;
   quantity: string;
   value: string;
   destination: string;
+  counterpartyId?: string;
+  counterpartyName?: string;
   dispatchedDate: string;
   estimatedDelivery: string;
   status: "IN_TRANSIT" | "DELIVERED" | "REJECTED";
@@ -47,6 +51,8 @@ export default function FarmerShipments() {
 
   // Shipments State initialized as empty array
   const [shipments, setShipments] = useState<ShipmentItem[]>([]);
+  const [rateModalItem, setRateModalItem] = useState<ShipmentItem | null>(null);
+  const [rateMessage, setRateMessage] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchShipments = async () => {
@@ -60,11 +66,14 @@ export default function FarmerShipments() {
           if (json.success && Array.isArray(json.data) && json.data.length > 0) {
             const mapped = json.data.map((s: any) => ({
               id: s.orderNumber || s._id,
+              rawId: s._id || s.id,
               batchId: s.batchId,
               cropName: s.cropName,
               quantity: `${s.quantityKg} kg`,
               value: `₹ ${s.totalAmount?.toLocaleString() || 0}`,
               destination: s.buyerName || "Processor Corp",
+              counterpartyId: s.buyerId,
+              counterpartyName: s.buyerName || "Processor",
               dispatchedDate: s.dispatchedAt ? new Date(s.dispatchedAt).toLocaleDateString() : new Date(s.updatedAt).toLocaleDateString(),
               estimatedDelivery: "Today, 4:30 PM",
               status: s.deliveryStatus === "DISPATCHED" ? "IN_TRANSIT" : s.deliveryStatus,
@@ -133,6 +142,12 @@ export default function FarmerShipments() {
         </div>
 
         {/* SHIPMENT CARDS LIST */}
+        {rateMessage && (
+          <div className="p-4 bg-[#EDF0E6] border border-[#6F7D61]/20 rounded-[20px] text-xs text-[#58664C] font-bold flex items-center gap-2">
+            <CheckCircle2 className="w-5 h-5 shrink-0" />
+            <span>{rateMessage}</span>
+          </div>
+        )}
         <div className="space-y-6">
           {filteredShipments.length === 0 ? (
             <div className="bg-[#FFFCF5] border border-[#DADFCF] rounded-[24px] p-12 text-center space-y-3">
@@ -148,8 +163,7 @@ export default function FarmerShipments() {
                 key={shp.id} 
                 shipment={{ ...shp, productName: (shp as any).cropName || (shp as any).productName, destination: (shp as any).destination || (shp as any).buyerName || (shp as any).sourceOrDestination } as any} 
                 activeSignal="NONE"
-                
-                
+                onRate={shp.counterpartyId ? () => setRateModalItem(shp) : undefined}
               />
             ))}
               <Pagination 
@@ -164,6 +178,21 @@ export default function FarmerShipments() {
         </div>
 
       </div>
+      {rateModalItem && rateModalItem.counterpartyId && farmerId && (
+        <RateOrderModal
+          isOpen={Boolean(rateModalItem)}
+          onClose={() => setRateModalItem(null)}
+          reviewerId={farmerId}
+          revieweeId={rateModalItem.counterpartyId}
+          revieweeName={rateModalItem.counterpartyName || rateModalItem.destination}
+          orderId={rateModalItem.rawId || rateModalItem.id}
+          orderLabel={rateModalItem.id}
+          onSuccess={(msg) => {
+            setRateMessage(msg);
+            setTimeout(() => setRateMessage(null), 4000);
+          }}
+        />
+      )}
     </div>
   );
 }

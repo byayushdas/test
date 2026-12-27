@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { CheckCircle2, XCircle, Truck, Package, RotateCcw, AlertTriangle, ShieldCheck, MapPin, Calendar } from "lucide-react";
+import { CheckCircle2, XCircle, Truck, Package, RotateCcw, AlertTriangle, ShieldCheck, MapPin, Calendar, Star } from "lucide-react";
 
 export interface SharedShipmentItem {
   id: string;
@@ -22,9 +22,10 @@ interface ShipmentCardProps {
   activeSignal?: "INCOMING" | "OUTGOING" | "NONE";
   onAccept?: (id: string) => void;
   onReject?: (id: string) => void;
+  onRate?: (shipment: SharedShipmentItem) => void;
 }
 
-export default function ShipmentCard({ shipment: shp, activeSignal = "NONE", onAccept, onReject }: ShipmentCardProps) {
+export default function ShipmentCard({ shipment: shp, activeSignal = "NONE", onAccept, onReject, onRate }: ShipmentCardProps) {
   
   const getStepStatus = (step: number) => {
     const isRejected = shp.status === "REJECTED";
@@ -218,6 +219,19 @@ export default function ShipmentCard({ shipment: shp, activeSignal = "NONE", onA
           >
             <CheckCircle2 className="w-4 h-4" />
             <span>Accept Delivery</span>
+          </button>
+        </div>
+      )}
+
+      {(shp.status === 'DELIVERED' || shp.status === 'ACCEPTED') && onRate && (
+        <div className="pt-2 flex items-center justify-end border-t border-[#DADFCF]">
+          <button
+            type="button"
+            onClick={() => onRate(shp)}
+            className="px-4 py-2 rounded-[8px] bg-[#FAEDCD] hover:bg-[#E9EDC9] border border-[#CCD5AE] text-[#283025] font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer"
+          >
+            <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+            <span>Rate Partner (Out of 5)</span>
           </button>
         </div>
       )}

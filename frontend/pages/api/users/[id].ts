@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { getServerSession } from 'next-auth/next';
-import { getFullProfile, updateFullProfile } from '@/server/supplyChain';
+import { ProfileValidationError, getFullProfile, updateFullProfile } from '@/server/supplyChain';
 import { authOptions } from '../auth/[...nextauth]';
 
 export const config = {
@@ -54,6 +54,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         name: u.name || req.body?.name || '',
       });
     } catch (error: any) {
+      if (error instanceof ProfileValidationError) {
+        return res.status(error.statusCode).json({ message: error.message });
+      }
       console.error('PUT /api/users/[id] error:', error);
       return res.status(500).json({ message: `Error updating profile: ${error?.message}` });
     }

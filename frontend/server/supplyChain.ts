@@ -9,6 +9,18 @@ import type {
   UserRole,
 } from '../types/database';
 import {
+  AADHAAR_PARTIAL_DIGITS_RE,
+  MAX_AADHAAR_PDF_BYTES,
+  MAX_PROFILE_PHOTO_BYTES,
+  extractBranchCodeFromIfsc,
+  isValidAadhaarNumber,
+  isValidIndianAccountNumber,
+  isValidIndianIfsc,
+  sanitizeAccountNumberInput,
+  sanitizeAadhaarInput,
+  sanitizeIfscInput,
+} from '../utils/profileValidation';
+import {
   BankAccountRepo,
   BatchEventRepo,
   BatchLineageRepo,
@@ -134,6 +146,26 @@ export async function generateUniqueId(role: UserRole | string): Promise<string>
   return `${prefix}${String(nextNum).padStart(4, '0')}`;
 }
 
+export class ProfileValidationError extends Error {
+  statusCode = 400;
+  constructor(message: string) {
+    super(message);
+    this.name = 'ProfileValidationError';
+  }
+}
+
+const KYC_BUCKET = process.env.SUPABASE_KYC_BUCKET || 'kyc-documents';
+
+async function resolveKycPdfUrl(storedPath?: string | null): Promise<string> {
+  if (!storedPath) return '';
+  if (/^https?:\/\//i.test(storedPath)) return storedPath;
+  const { data, error } = await supabaseAdmin.storage
+    .from(KYC_BUCKET)
+    .createSignedUrl(storedPath, 3600);
+  if (error || !data?.signedUrl) return '';
+  return data.signedUrl;
+}
+
 export async function getFullProfile(idOrUniqueId: string) {
   const profile = await resolveUser(idOrUniqueId);
   if (!profile) return null;
@@ -151,12 +183,15 @@ export async function getFullProfile(idOrUniqueId: string) {
 
   const primaryBank = bankAccounts.find((b) => b.is_primary) || bankAccounts[0] || null;
   const displayKycStatus = toDisplayKycStatus(kycRecord?.kyc_status);
+  const aadhaarPdfUrl = await resolveKycPdfUrl(kycRecord?.aadhaar_pdf_path);
 
   const farmDetails =
     profile.role === 'FARMER' && roleProfile
       ? {
           farmName: roleProfile.farm_name || '',
           farmLocation: roleProfile.farm_location || '',
+          formattedAddress: roleProfile.formatted_address || '',
+          googlePlaceId: roleProfile.google_place_id || '',
           latitude: roleProfile.latitude ?? undefined,
           longitude: roleProfile.longitude ?? undefined,
           totalLandArea:
@@ -171,6 +206,10 @@ export async function getFullProfile(idOrUniqueId: string) {
       ? {
           facilityName: roleProfile.facility_name || '',
           facilityLocation: roleProfile.facility_location || '',
+          formattedAddress: roleProfile.formatted_address || '',
+          googlePlaceId: roleProfile.google_place_id || '',
+          latitude: roleProfile.latitude ?? undefined,
+          longitude: roleProfile.longitude ?? undefined,
           processingCapacity:
             roleProfile.processing_capacity != null ? String(roleProfile.processing_capacity) : '',
           mainProcessedProducts: roleProfile.main_processed_products || '',
@@ -183,6 +222,10 @@ export async function getFullProfile(idOrUniqueId: string) {
       ? {
           companyName: roleProfile.company_name || '',
           location: roleProfile.location || '',
+          formattedAddress: roleProfile.formatted_address || '',
+          googlePlaceId: roleProfile.google_place_id || '',
+          latitude: roleProfile.latitude ?? undefined,
+          longitude: roleProfile.longitude ?? undefined,
           storageCapacity:
             roleProfile.storage_capacity != null ? String(roleProfile.storage_capacity) : '',
           operatingFacilities: roleProfile.operating_facilities || '',
@@ -195,6 +238,10 @@ export async function getFullProfile(idOrUniqueId: string) {
       ? {
           storeName: roleProfile.store_name || '',
           storeLocation: roleProfile.store_location || '',
+          formattedAddress: roleProfile.formatted_address || '',
+          googlePlaceId: roleProfile.google_place_id || '',
+          latitude: roleProfile.latitude ?? undefined,
+          longitude: roleProfile.longitude ?? undefined,
           shelfCapacity:
             roleProfile.shelf_capacity != null ? String(roleProfile.shelf_capacity) : '',
           storeTypeFocus: roleProfile.store_type_focus || '',
@@ -203,12 +250,16 @@ export async function getFullProfile(idOrUniqueId: string) {
         }
       : undefined;
 
+  const aadhaarMasked = kycRecord?.aadhaar_last4 ? `XXXX-XXXX-${kycRecord.aadhaar_last4}` : '';
+
   const kycDetails = kycRecord
     ? {
-        aadhaarNumber: kycRecord.aadhaar_last4 ? `XXXX-XXXX-${kycRecord.aadhaar_last4}` : '',
+        aadhaarNumber: aadhaarMasked,
+        aadhaarMasked,
         aadhaarLast4: kycRecord.aadhaar_last4 || '',
-        aadhaarFront: kycRecord.aadhaar_front_path || '',
-        aadhaarBack: kycRecord.aadhaar_back_path || '',
+        aadhaarPdfPath: kycRecord.aadhaar_pdf_path || '',
+        aadhaarPdfUrl,
+        aadhaarPdfSizeBytes: kycRecord.aadhaar_pdf_size_bytes ?? null,
         kycStatus: displayKycStatus,
         rejectionReason: kycRecord.rejection_reason || '',
         verificationDate: kycRecord.verification_date || null,
@@ -221,6 +272,7 @@ export async function getFullProfile(idOrUniqueId: string) {
         accountHolderName: primaryBank.account_holder_name || '',
         accountNumber: primaryBank.account_number_encrypted || '',
         ifscCode: primaryBank.ifsc_code || '',
+        branchCode: primaryBank.branch_code || extractBranchCodeFromIfsc(primaryBank.ifsc_code || ''),
         branchLocation: primaryBank.branch_location || '',
       }
     : undefined;
@@ -233,6 +285,9 @@ export async function getFullProfile(idOrUniqueId: string) {
     role: profile.role,
     roleId: profile.unique_id,
     uniqueId: profile.unique_id,
+    profileImage: profile.profile_photo_url || '',
+    profilePhoto: profile.profile_photo_url || '',
+    profilePhotoSizeBytes: profile.profile_photo_size_bytes ?? null,
     averageRating: Number(profile.average_rating || 0),
     reviewCount: profile.review_count || 0,
     kycStatus: displayKycStatus,
@@ -252,9 +307,11 @@ export async function getFullProfile(idOrUniqueId: string) {
   };
 }
 
-function sanitizeImageField(val: unknown): unknown {
-  if (typeof val === 'string' && val.startsWith('data:')) return '';
-  return val;
+function sanitizeStorageField(val: unknown): string {
+  if (typeof val !== 'string') return '';
+  const trimmed = val.trim();
+  if (!trimmed || trimmed.startsWith('data:')) return '';
+  return trimmed;
 }
 
 function parseOptionalNumber(val: unknown): number | null {
@@ -273,8 +330,34 @@ export async function updateFullProfile(idOrUniqueId: string, updateData: Record
   const profile = await resolveUser(idOrUniqueId);
   if (!profile) return null;
 
+  const profileUpdates: Record<string, any> = {};
   if (typeof updateData.name === 'string') {
-    await ProfileRepo.updateById(profile.id, { name: updateData.name.trim() });
+    profileUpdates.name = updateData.name.trim();
+  }
+
+  const incomingPhoto = updateData.profileImage ?? updateData.profilePhoto;
+  if (incomingPhoto !== undefined) {
+    if (typeof incomingPhoto === 'string' && incomingPhoto.startsWith('data:')) {
+      throw new ProfileValidationError(
+        'Profile photo must be uploaded via /api/users/upload before saving.'
+      );
+    }
+    const cleanPhoto = sanitizeStorageField(incomingPhoto);
+    profileUpdates.profile_photo_url = cleanPhoto || null;
+  }
+
+  if (updateData.profilePhotoSizeBytes !== undefined && updateData.profilePhotoSizeBytes !== null) {
+    const sizeBytes = Number(updateData.profilePhotoSizeBytes);
+    if (!Number.isFinite(sizeBytes) || sizeBytes <= 0 || sizeBytes > MAX_PROFILE_PHOTO_BYTES) {
+      throw new ProfileValidationError('Profile photo must not exceed 1 MB.');
+    }
+    profileUpdates.profile_photo_size_bytes = Math.trunc(sizeBytes);
+  } else if (profileUpdates.profile_photo_url === null) {
+    profileUpdates.profile_photo_size_bytes = null;
+  }
+
+  if (Object.keys(profileUpdates).length > 0) {
+    await ProfileRepo.updateById(profile.id, profileUpdates);
   }
 
   if (profile.role === 'FARMER' && updateData.farmDetails) {
@@ -292,6 +375,8 @@ export async function updateFullProfile(idOrUniqueId: string, updateData: Record
       user_id: profile.id,
       ...(f.farmName !== undefined && { farm_name: f.farmName }),
       ...(f.farmLocation !== undefined && { farm_location: f.farmLocation }),
+      ...(f.formattedAddress !== undefined && { formatted_address: f.formattedAddress || null }),
+      ...(f.googlePlaceId !== undefined && { google_place_id: f.googlePlaceId || null }),
       ...(f.latitude !== undefined && { latitude: parseOptionalNumber(f.latitude) }),
       ...(f.longitude !== undefined && { longitude: parseOptionalNumber(f.longitude) }),
       ...(f.totalLandArea !== undefined && {
@@ -306,6 +391,10 @@ export async function updateFullProfile(idOrUniqueId: string, updateData: Record
       user_id: profile.id,
       ...(p.facilityName !== undefined && { facility_name: p.facilityName }),
       ...(p.facilityLocation !== undefined && { facility_location: p.facilityLocation }),
+      ...(p.formattedAddress !== undefined && { formatted_address: p.formattedAddress || null }),
+      ...(p.googlePlaceId !== undefined && { google_place_id: p.googlePlaceId || null }),
+      ...(p.latitude !== undefined && { latitude: parseOptionalNumber(p.latitude) }),
+      ...(p.longitude !== undefined && { longitude: parseOptionalNumber(p.longitude) }),
       ...(p.processingCapacity !== undefined && {
         processing_capacity: parseOptionalNumber(p.processingCapacity),
       }),
@@ -322,6 +411,10 @@ export async function updateFullProfile(idOrUniqueId: string, updateData: Record
       user_id: profile.id,
       ...(d.companyName !== undefined && { company_name: d.companyName }),
       ...(d.location !== undefined && { location: d.location }),
+      ...(d.formattedAddress !== undefined && { formatted_address: d.formattedAddress || null }),
+      ...(d.googlePlaceId !== undefined && { google_place_id: d.googlePlaceId || null }),
+      ...(d.latitude !== undefined && { latitude: parseOptionalNumber(d.latitude) }),
+      ...(d.longitude !== undefined && { longitude: parseOptionalNumber(d.longitude) }),
       ...(d.storageCapacity !== undefined && {
         storage_capacity: parseOptionalNumber(d.storageCapacity),
       }),
@@ -336,6 +429,10 @@ export async function updateFullProfile(idOrUniqueId: string, updateData: Record
       user_id: profile.id,
       ...(r.storeName !== undefined && { store_name: r.storeName }),
       ...(r.storeLocation !== undefined && { store_location: r.storeLocation }),
+      ...(r.formattedAddress !== undefined && { formatted_address: r.formattedAddress || null }),
+      ...(r.googlePlaceId !== undefined && { google_place_id: r.googlePlaceId || null }),
+      ...(r.latitude !== undefined && { latitude: parseOptionalNumber(r.latitude) }),
+      ...(r.longitude !== undefined && { longitude: parseOptionalNumber(r.longitude) }),
       ...(r.shelfCapacity !== undefined && {
         shelf_capacity: parseOptionalNumber(r.shelfCapacity),
       }),
@@ -348,47 +445,136 @@ export async function updateFullProfile(idOrUniqueId: string, updateData: Record
 
   if (updateData.kycDetails) {
     const k = updateData.kycDetails;
-    const digitsOnly = String(k.aadhaarNumber || '').replace(/\D/g, '');
-    const last4 = digitsOnly.length >= 4 ? digitsOnly.slice(-4) : null;
-    const frontPath = sanitizeImageField(k.aadhaarFront || '') as string;
-    const backPath = sanitizeImageField(k.aadhaarBack || '') as string;
+    const rawAadhaar = String(k.aadhaarNumber || '').trim();
+    const isMaskedAadhaar = /X/i.test(rawAadhaar);
+
+    let digitsOnly = '';
+    if (rawAadhaar && !isMaskedAadhaar) {
+      if (/[^0-9]/.test(rawAadhaar)) {
+        throw new ProfileValidationError('Aadhaar number must contain digits only.');
+      }
+      if (rawAadhaar.length > 12) {
+        throw new ProfileValidationError('Aadhaar number must be at most 12 digits.');
+      }
+      digitsOnly = sanitizeAadhaarInput(rawAadhaar);
+      if (digitsOnly && !AADHAAR_PARTIAL_DIGITS_RE.test(digitsOnly)) {
+        throw new ProfileValidationError('Invalid Aadhaar number format.');
+      }
+    }
 
     const existingKyc = await KycRecordRepo.findLatestByUserId(profile.id);
+    const pdfPathInput = k.aadhaarPdfPath ?? k.aadhaarPdf;
+    if (typeof pdfPathInput === 'string' && pdfPathInput.startsWith('data:')) {
+      throw new ProfileValidationError('Aadhaar PDF must be uploaded before saving.');
+    }
+
+    const cleanPdfPath = sanitizeStorageField(pdfPathInput);
+    if (cleanPdfPath && !cleanPdfPath.toLowerCase().includes('.pdf')) {
+      throw new ProfileValidationError('Aadhaar KYC document must be a PDF file.');
+    }
+
+    if (k.aadhaarPdfSizeBytes !== undefined && k.aadhaarPdfSizeBytes !== null) {
+      const pdfBytes = Number(k.aadhaarPdfSizeBytes);
+      if (!Number.isFinite(pdfBytes) || pdfBytes <= 0 || pdfBytes > MAX_AADHAAR_PDF_BYTES) {
+        throw new ProfileValidationError('Aadhaar PDF must not exceed 2 MB.');
+      }
+    }
+
+    if (k.submitKyc) {
+      const finalAadhaar = digitsOnly || existingKyc?.aadhaar_number_encrypted || '';
+      const finalPdf = cleanPdfPath || existingKyc?.aadhaar_pdf_path || '';
+      if (!isValidAadhaarNumber(finalAadhaar)) {
+        throw new ProfileValidationError('Please enter a valid 12-digit numeric Aadhaar number.');
+      }
+      if (!finalPdf) {
+        throw new ProfileValidationError('Please upload your Aadhaar PDF (max 2 MB) for verification.');
+      }
+    }
+
+    const last4 = digitsOnly.length >= 4 ? digitsOnly.slice(-4) : undefined;
     const kycPayload = {
       user_id: profile.id,
       ...(digitsOnly && { aadhaar_number_encrypted: digitsOnly }),
       ...(last4 && { aadhaar_last4: last4 }),
-      ...(k.aadhaarFront !== undefined && { aadhaar_front_path: frontPath || null }),
-      ...(k.aadhaarBack !== undefined && { aadhaar_back_path: backPath || null }),
+      ...(pdfPathInput !== undefined && { aadhaar_pdf_path: cleanPdfPath || null }),
+      ...(k.aadhaarPdfSizeBytes !== undefined && {
+        aadhaar_pdf_size_bytes: k.aadhaarPdfSizeBytes ? Math.trunc(Number(k.aadhaarPdfSizeBytes)) : null,
+      }),
       ...(k.kycStatus !== undefined && { kyc_status: toSqlKycStatus(k.kycStatus) }),
       ...(k.rejectionReason !== undefined && { rejection_reason: k.rejectionReason }),
     };
 
     if (existingKyc) {
       await KycRecordRepo.updateById(existingKyc.id, kycPayload);
-    } else {
+    } else if (digitsOnly || cleanPdfPath || k.kycStatus !== undefined) {
       await KycRecordRepo.create(kycPayload);
     }
   }
 
   if (updateData.bankDetails) {
     const b = updateData.bankDetails;
+    const rawAcc = b.accountNumber !== undefined ? String(b.accountNumber).trim() : undefined;
+    const rawIfsc = b.ifscCode !== undefined ? String(b.ifscCode).trim() : undefined;
+
+    let cleanAcc: string | undefined;
+    if (rawAcc !== undefined && rawAcc !== '') {
+      if (/[^0-9]/.test(rawAcc)) {
+        throw new ProfileValidationError('Bank account number must contain digits only.');
+      }
+      cleanAcc = sanitizeAccountNumberInput(rawAcc);
+      if (!isValidIndianAccountNumber(cleanAcc)) {
+        throw new ProfileValidationError(
+          'Invalid Indian bank account number. Must be 9 to 18 digits.'
+        );
+      }
+    } else if (rawAcc === '') {
+      cleanAcc = '';
+    }
+
+    let cleanIfsc: string | undefined;
+    if (rawIfsc !== undefined && rawIfsc !== '') {
+      cleanIfsc = sanitizeIfscInput(rawIfsc);
+      if (!isValidIndianIfsc(cleanIfsc)) {
+        throw new ProfileValidationError(
+          'Invalid Indian IFSC code. Expected 11 characters (e.g. SBIN0001234).'
+        );
+      }
+    } else if (rawIfsc === '') {
+      cleanIfsc = '';
+    }
+
+    const derivedBranchCode =
+      b.branchCode !== undefined
+        ? String(b.branchCode).trim().toUpperCase() || null
+        : cleanIfsc
+          ? extractBranchCodeFromIfsc(cleanIfsc) || null
+          : undefined;
+
     const existingBanks = await BankAccountRepo.findByUserId(profile.id);
     const primaryBank = existingBanks.find((acc) => acc.is_primary) || existingBanks[0];
 
     const bankPayload = {
       user_id: profile.id,
-      ...(b.bankName !== undefined && { bank_name: b.bankName }),
-      ...(b.accountHolderName !== undefined && { account_holder_name: b.accountHolderName }),
-      ...(b.accountNumber !== undefined && { account_number_encrypted: b.accountNumber }),
-      ...(b.ifscCode !== undefined && { ifsc_code: b.ifscCode }),
-      ...(b.branchLocation !== undefined && { branch_location: b.branchLocation }),
+      ...(b.bankName !== undefined && { bank_name: b.bankName || null }),
+      ...(b.accountHolderName !== undefined && {
+        account_holder_name: b.accountHolderName || null,
+      }),
+      ...(cleanAcc !== undefined && { account_number_encrypted: cleanAcc || null }),
+      ...(cleanIfsc !== undefined && { ifsc_code: cleanIfsc || null }),
+      ...(derivedBranchCode !== undefined && { branch_code: derivedBranchCode }),
+      ...(b.branchLocation !== undefined && { branch_location: b.branchLocation || null }),
       is_primary: true,
     };
 
     if (primaryBank) {
       await BankAccountRepo.updateById(primaryBank.id, bankPayload);
-    } else {
+    } else if (
+      b.bankName ||
+      b.accountHolderName ||
+      cleanAcc ||
+      cleanIfsc ||
+      b.branchLocation
+    ) {
       await BankAccountRepo.create(bankPayload);
     }
   }

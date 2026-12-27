@@ -65,6 +65,8 @@ export interface Database {
           email: string | null;
           role: UserRole;
           unique_id: string | null;
+          profile_photo_url: string | null;
+          profile_photo_size_bytes: number | null;
           average_rating: number;
           review_count: number;
           created_at: string;
@@ -76,6 +78,8 @@ export interface Database {
           email?: string | null;
           role?: UserRole;
           unique_id?: string | null;
+          profile_photo_url?: string | null;
+          profile_photo_size_bytes?: number | null;
           average_rating?: number;
           review_count?: number;
           created_at?: string;
@@ -87,6 +91,8 @@ export interface Database {
           email?: string | null;
           role?: UserRole;
           unique_id?: string | null;
+          profile_photo_url?: string | null;
+          profile_photo_size_bytes?: number | null;
           average_rating?: number;
           review_count?: number;
           created_at?: string;
@@ -100,6 +106,8 @@ export interface Database {
           user_id: string;
           farm_name: string | null;
           farm_location: string | null;
+          formatted_address: string | null;
+          google_place_id: string | null;
           latitude: number | null;
           longitude: number | null;
           total_land_area: number | null;
@@ -112,6 +120,8 @@ export interface Database {
           user_id: string;
           farm_name?: string | null;
           farm_location?: string | null;
+          formatted_address?: string | null;
+          google_place_id?: string | null;
           latitude?: number | null;
           longitude?: number | null;
           total_land_area?: number | null;
@@ -124,6 +134,8 @@ export interface Database {
           user_id?: string;
           farm_name?: string | null;
           farm_location?: string | null;
+          formatted_address?: string | null;
+          google_place_id?: string | null;
           latitude?: number | null;
           longitude?: number | null;
           total_land_area?: number | null;
@@ -147,6 +159,10 @@ export interface Database {
           user_id: string;
           facility_name: string | null;
           facility_location: string | null;
+          formatted_address: string | null;
+          google_place_id: string | null;
+          latitude: number | null;
+          longitude: number | null;
           processing_capacity: number | null;
           main_processed_products: string | null;
           compliance_standards: string | null;
@@ -157,6 +173,10 @@ export interface Database {
           user_id: string;
           facility_name?: string | null;
           facility_location?: string | null;
+          formatted_address?: string | null;
+          google_place_id?: string | null;
+          latitude?: number | null;
+          longitude?: number | null;
           processing_capacity?: number | null;
           main_processed_products?: string | null;
           compliance_standards?: string | null;
@@ -167,6 +187,10 @@ export interface Database {
           user_id?: string;
           facility_name?: string | null;
           facility_location?: string | null;
+          formatted_address?: string | null;
+          google_place_id?: string | null;
+          latitude?: number | null;
+          longitude?: number | null;
           processing_capacity?: number | null;
           main_processed_products?: string | null;
           compliance_standards?: string | null;
@@ -188,6 +212,10 @@ export interface Database {
           user_id: string;
           company_name: string | null;
           location: string | null;
+          formatted_address: string | null;
+          google_place_id: string | null;
+          latitude: number | null;
+          longitude: number | null;
           storage_capacity: number | null;
           operating_facilities: string | null;
           transport_fleet: string | null;
@@ -198,6 +226,10 @@ export interface Database {
           user_id: string;
           company_name?: string | null;
           location?: string | null;
+          formatted_address?: string | null;
+          google_place_id?: string | null;
+          latitude?: number | null;
+          longitude?: number | null;
           storage_capacity?: number | null;
           operating_facilities?: string | null;
           transport_fleet?: string | null;
@@ -208,6 +240,10 @@ export interface Database {
           user_id?: string;
           company_name?: string | null;
           location?: string | null;
+          formatted_address?: string | null;
+          google_place_id?: string | null;
+          latitude?: number | null;
+          longitude?: number | null;
           storage_capacity?: number | null;
           operating_facilities?: string | null;
           transport_fleet?: string | null;
@@ -229,6 +265,10 @@ export interface Database {
           user_id: string;
           store_name: string | null;
           store_location: string | null;
+          formatted_address: string | null;
+          google_place_id: string | null;
+          latitude: number | null;
+          longitude: number | null;
           shelf_capacity: number | null;
           store_type_focus: string | null;
           employee_count: number | null;
@@ -239,6 +279,10 @@ export interface Database {
           user_id: string;
           store_name?: string | null;
           store_location?: string | null;
+          formatted_address?: string | null;
+          google_place_id?: string | null;
+          latitude?: number | null;
+          longitude?: number | null;
           shelf_capacity?: number | null;
           store_type_focus?: string | null;
           employee_count?: number | null;
@@ -249,6 +293,10 @@ export interface Database {
           user_id?: string;
           store_name?: string | null;
           store_location?: string | null;
+          formatted_address?: string | null;
+          google_place_id?: string | null;
+          latitude?: number | null;
+          longitude?: number | null;
           shelf_capacity?: number | null;
           store_type_focus?: string | null;
           employee_count?: number | null;
@@ -270,8 +318,8 @@ export interface Database {
           user_id: string;
           aadhaar_number_encrypted: string | null;
           aadhaar_last4: string | null;
-          aadhaar_front_path: string | null;
-          aadhaar_back_path: string | null;
+          aadhaar_pdf_path: string | null;
+          aadhaar_pdf_size_bytes: number | null;
           kyc_status: KycStatus;
           rejection_reason: string | null;
           submitted_at: string;
@@ -283,8 +331,8 @@ export interface Database {
           user_id: string;
           aadhaar_number_encrypted?: string | null;
           aadhaar_last4?: string | null;
-          aadhaar_front_path?: string | null;
-          aadhaar_back_path?: string | null;
+          aadhaar_pdf_path?: string | null;
+          aadhaar_pdf_size_bytes?: number | null;
           kyc_status?: KycStatus;
           rejection_reason?: string | null;
           submitted_at?: string;
@@ -296,8 +344,8 @@ export interface Database {
           user_id?: string;
           aadhaar_number_encrypted?: string | null;
           aadhaar_last4?: string | null;
-          aadhaar_front_path?: string | null;
-          aadhaar_back_path?: string | null;
+          aadhaar_pdf_path?: string | null;
+          aadhaar_pdf_size_bytes?: number | null;
           kyc_status?: KycStatus;
           rejection_reason?: string | null;
           submitted_at?: string;
@@ -322,6 +370,7 @@ export interface Database {
           account_holder_name: string | null;
           account_number_encrypted: string | null;
           ifsc_code: string | null;
+          branch_code: string | null;
           branch_location: string | null;
           is_primary: boolean;
           created_at: string;
@@ -334,6 +383,7 @@ export interface Database {
           account_holder_name?: string | null;
           account_number_encrypted?: string | null;
           ifsc_code?: string | null;
+          branch_code?: string | null;
           branch_location?: string | null;
           is_primary?: boolean;
           created_at?: string;
@@ -346,6 +396,7 @@ export interface Database {
           account_holder_name?: string | null;
           account_number_encrypted?: string | null;
           ifsc_code?: string | null;
+          branch_code?: string | null;
           branch_location?: string | null;
           is_primary?: boolean;
           created_at?: string;
@@ -1020,6 +1071,7 @@ export interface Database {
           name: string;
           role: UserRole;
           unique_id: string | null;
+          profile_photo_url: string | null;
           average_rating: number;
           review_count: number;
         };

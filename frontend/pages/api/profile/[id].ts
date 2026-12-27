@@ -1,5 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { getFullProfile, updateFullProfile } from '@/server/supplyChain';
+import { ProfileValidationError, getFullProfile, updateFullProfile } from '@/server/supplyChain';
 
 export const config = {
   api: {
@@ -33,6 +33,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
       return res.status(200).json({ success: true, data: updated });
     } catch (error: any) {
+      if (error instanceof ProfileValidationError) {
+        return res.status(error.statusCode).json({ message: error.message });
+      }
       console.error('PUT /api/profile/[id] error:', error);
       return res.status(500).json({
         message: 'Internal server error',
