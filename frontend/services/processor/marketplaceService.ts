@@ -6,6 +6,14 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_BACKEND_URL
 
 const mockHarvests: FarmerHarvestItem[] = [];
 
+function buildMarketplaceUrl(path: string, search?: string, category?: string): string {
+  const params = new URLSearchParams();
+  if (search) params.set("search", search);
+  if (category) params.set("category", category);
+  const qs = params.toString();
+  return `${API_BASE_URL}${path}${qs ? `?${qs}` : ""}`;
+}
+
 export const marketplaceService = {
   getFarmerHarvests(): FarmerHarvestItem[] {
     return mockHarvests;
@@ -17,11 +25,7 @@ export const marketplaceService = {
 
   async fetchAvailableHarvestsFromApi(search?: string, category?: string): Promise<FarmerHarvestItem[]> {
     try {
-      const url = new URL(`${API_BASE_URL}/processor/marketplace`);
-      if (search) url.searchParams.append("search", search);
-      if (category) url.searchParams.append("category", category);
-
-      const res = await fetch(url.toString());
+      const res = await fetch(buildMarketplaceUrl("/processor/marketplace", search, category));
       const data = await res.json();
       if (data.success && Array.isArray(data.data)) {
         return data.data.map((item: any) => {
@@ -46,8 +50,8 @@ export const marketplaceService = {
             unit: "kg",
             pricePerUnit: price,
             totalPrice: volume * price,
-            harvestDate: item.harvestDate ? new Date(item.harvestDate).toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }) : "Recently Harvested",
-            hasQrCode: item.verifiedBadge ?? true,
+            harvestDate: item.harvestDate || "Recently Harvested",
+            hasQrCode: item.hasQrCode ?? item.verifiedBadge ?? true,
             imageUrl: item.imageUrl || item.cropImage || "",
           };
         });
@@ -61,11 +65,7 @@ export const marketplaceService = {
   // For DISTRIBUTOR marketplace — browse listed PROCESSED goods from Processors
   async fetchAvailableProcessedGoodsFromApi(search?: string, category?: string): Promise<FarmerHarvestItem[]> {
     try {
-      const url = new URL(`${API_BASE_URL}/distributor/marketplace`);
-      if (search) url.searchParams.append("search", search);
-      if (category) url.searchParams.append("category", category);
-
-      const res = await fetch(url.toString());
+      const res = await fetch(buildMarketplaceUrl("/distributor/marketplace", search, category));
       const data = await res.json();
       if (data.success && Array.isArray(data.data)) {
         return data.data.map((item: any) => ({
@@ -92,11 +92,7 @@ export const marketplaceService = {
   // For RETAILER marketplace — browse listed DISTRIBUTED goods from Distributors
   async fetchAvailableDistributedGoodsFromApi(search?: string, category?: string): Promise<FarmerHarvestItem[]> {
     try {
-      const url = new URL(`${API_BASE_URL}/retailer/marketplace`);
-      if (search) url.searchParams.append("search", search);
-      if (category) url.searchParams.append("category", category);
-
-      const res = await fetch(url.toString());
+      const res = await fetch(buildMarketplaceUrl("/retailer/marketplace", search, category));
       const data = await res.json();
       if (data.success && Array.isArray(data.data)) {
         return data.data.map((item: any) => ({
