@@ -23,6 +23,8 @@ import {
 import ShipmentCard from "@/components/shared/ShipmentCard";
 import Pagination from "@/components/shared/Pagination";
 import RateOrderModal from "@/components/profile/RateOrderModal";
+import Link from "next/link";
+import { QrCode, ExternalLink } from "lucide-react";
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "";
 
@@ -55,7 +57,25 @@ export default function RetailerShipmentsPage() {
 
   const [notification, setNotification] = useState<string | null>(null);
   const [rateModalItem, setRateModalItem] = useState<ShipmentItem | null>(null);
+  const [groupedShipments, setGroupedShipments] = useState<any[]>([]);
   const retailerId = (session?.user as any)?.id || (session?.user as any)?.retailerId || "";
+
+  const fetchGroupedShipments = async () => {
+    if (!retailerId) return;
+    try {
+      const res = await fetch(
+        `${BACKEND_URL}/api/v1/distributor/shipments/group?userId=${retailerId}&role=RETAILER`
+      );
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && Array.isArray(json.data)) {
+          setGroupedShipments(json.data);
+        }
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
 
   useEffect(() => {
     const fetchIncoming = async () => {
@@ -92,6 +112,7 @@ export default function RetailerShipmentsPage() {
 
     if (retailerId) {
       fetchIncoming();
+      fetchGroupedShipments();
     }
   }, [retailerId]);
 
@@ -172,6 +193,47 @@ export default function RetailerShipmentsPage() {
     }
   };
 
+  const handleConfirmGroupedBatch = async (
+    shipmentId: string,
+    batchId: string,
+    batchCode: string,
+    action: "ACCEPT" | "REJECT"
+  ) => {
+    try {
+      const reason =
+        action === "REJECT"
+          ? window.prompt(`Reason for rejecting batch ${batchCode}:`, "Quality inspection failed") ||
+            "Rejected by retailer"
+          : undefined;
+      const res = await fetch(
+        `${BACKEND_URL}/api/v1/retailer/shipments/group/${shipmentId}/items/${batchId}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            retailerId,
+            action,
+            ...(reason ? { rejectionReason: reason } : {}),
+          }),
+        }
+      );
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success) {
+        setNotification(
+          action === "ACCEPT"
+            ? `Batch ${batchCode} accepted! Ownership transferred with original Batch ID preserved.`
+            : `Batch ${batchCode} rejected inside shipment.`
+        );
+        setTimeout(() => setNotification(null), 5000);
+        fetchGroupedShipments();
+      } else {
+        setNotification(json.message || "Failed to update shipment batch status.");
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
   const filteredList = incomingShipments;
 
   const [currentPage, setCurrentPage] = useState(1);
@@ -220,6 +282,105 @@ export default function RetailerShipmentsPage() {
         )}
 
 
+
+        {/* GROUPED MULTI-BATCH SHIPMENTS FROM DISTRIBUTORS */}
+        {groupedShipments.length > 0 && (
+          <div className="space-y-4">
+            <h2 className="text-sm font-extrabold uppercase tracking-wider text-[#58664C]">
+              Grouped Multi-Batch Shipments ({groupedShipments.length})
+            </h2>
+            {groupedShipments.map((shp) => (
+              <div
+                key={shp.id}
+                className="bg-[#FFFCF5] border border-[#DADFCF] rounded-2xl p-5 space-y-4 shadow-sm"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DADFCF] pb-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="font-mono text-xs font-extrabold px-3 py-1 rounded-xl bg-[#EDF0E6] text-[#58664C] border border-[#6F7D61]/20">
+                      {shp.shipment_code}
+                    </span>
+                    <span className="text-xs font-bold text-[#283025]">
+                      From: {shp.distributor?.name || "Distributor"}
+                    </span>
+                    <span className="text-xs text-[#69705E]">
+                      ({Number(shp.total_quantity || 0)} kg total)
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#FAEDCD] text-[#283025] border border-[#CCD5AE]">
+                      {shp.status}
+                    </span>
+                    <Link
+                      href={`/trace/shipment/${shp.shipment_code}`}
+                      className="text-xs font-bold text-[#58664C] hover:underline flex items-center gap-1"
+                    >
+                      <QrCode className="w-3.5 h-3.5" /> Manifest <ExternalLink className="w-3 h-3" />
+                    </Link>
+                  </div>
+                </div>
+
+                <div className="space-y-2.5">
+                  {(shp.items || []).map((item: any) => (
+                    <div
+                      key={item.id}
+                      className="p-3.5 rounded-xl bg-[#FAEDCD]/60 border border-[#CCD5AE] flex flex-wrap items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <Link
+                            href={`/trace/${item.batch?.batch_code || item.batch_id}`}
+                            className="font-mono font-bold text-[#58664C] hover:underline"
+                          >
+                            {item.batch?.batch_code || item.batch_id}
+                          </Link>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#FFFCF5] border border-[#DADFCF]">
+                            {item.receipt_status}
+                          </span>
+                        </div>
+                        <p className="font-semibold text-[#283025]">
+                          {item.batch?.product?.product_name || "Batch"} • {Number(item.quantity)} kg
+                        </p>
+                      </div>
+
+                      {item.receipt_status === "PENDING" && (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleConfirmGroupedBatch(
+                                shp.id,
+                                item.batch_id,
+                                item.batch?.batch_code || item.batch_id,
+                                "REJECT"
+                              )
+                            }
+                            className="px-3.5 py-1.5 rounded-lg bg-[#FFFCF5] border border-[#F87171]/50 hover:bg-[#FEF2F2] text-[#DC2626] font-bold cursor-pointer"
+                          >
+                            Reject Batch
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleConfirmGroupedBatch(
+                                shp.id,
+                                item.batch_id,
+                                item.batch?.batch_code || item.batch_id,
+                                "ACCEPT"
+                              )
+                            }
+                            className="px-3.5 py-1.5 rounded-lg bg-[#6F7D61] hover:bg-[#58664C] text-[#FFFCF5] font-bold cursor-pointer"
+                          >
+                            Accept Batch
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* SHIPMENT CARDS LIST */}
         <div className="space-y-6">

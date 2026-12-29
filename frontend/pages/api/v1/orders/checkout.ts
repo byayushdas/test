@@ -46,11 +46,23 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
 
       const available = Number(batch.remaining_quantity);
-      const nextRemaining = Math.max(0, available - qty);
+      if (available <= 0 || batch.status !== 'LISTED') {
+        return res.status(400).json({
+          success: false,
+          message: `Batch ${batch.batch_code} is not available for purchase.`,
+        });
+      }
 
+      if (Math.abs(qty - available) > 0.0001) {
+        return res.status(400).json({
+          success: false,
+          message: `Partial batch purchase is not allowed. You must purchase the full batch (${available} ${batch.product?.unit || 'kg'}).`,
+        });
+      }
+
+      // Full-batch order: unlist the batch while preserving its physical quantity until delivery
       await BatchRepo.updateById(batch.id, {
-        remaining_quantity: nextRemaining,
-        ...(nextRemaining <= 0 ? { status: 'UNLISTED' } : {}),
+        status: 'UNLISTED',
       });
 
       const sellerId = batch.current_owner_id;

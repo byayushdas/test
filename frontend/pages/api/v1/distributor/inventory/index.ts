@@ -1,12 +1,13 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { supabaseAdmin } from '@/lib/supabaseServer';
-import { BatchEventRepo, BatchLineageRepo, BatchRepo } from '@/server/dbModels';
+import { BatchEventRepo, BatchRepo, ProcessingRecordRepo } from '@/server/dbModels';
 import {
   enrichBatchesWithLineage,
   findOrCreateProduct,
   resolveBatch,
   resolveUser,
 } from '@/server/supplyChain';
+import { TraceabilityError, mergeBatches } from '@/server/traceability';
 
 export const config = {
   api: {
@@ -51,12 +52,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         pricePerUnit,
         parentProcessedBatchId,
         parentProcessedBatchIds,
-        isTransformingExisting,
         productImage,
         qrCodeUrl,
         traceUrl,
         date,
         batchId,
+        notes,
       } = req.body || {};
 
       if (!userId || !productName || !quantity || !pricePerUnit) {
@@ -79,28 +80,98 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           .map((s) => s.trim())
           .filter(Boolean);
       }
+      const uniqueParents = Array.from(new Set(rawParentList.filter(Boolean)));
 
-      const resolvedParents: any[] = [];
-      for (const pId of rawParentList) {
-        if (!pId) continue;
-        const pBatch = await resolveBatch(pId);
-        if (pBatch) resolvedParents.push(pBatch);
+      // Case 1: Physical Merge (2+ batches -> generates NEW Batch ID with full parent lineage)
+      if (uniqueParents.length >= 2) {
+        const mergedTrace = await mergeBatches({
+          actorId: distributor.id,
+          parentBatchIds: uniqueParents,
+          productName,
+          category,
+          outputQuantity: parseFloat(quantity),
+          pricePerUnit: parseFloat(pricePerUnit),
+          processingDate: date,
+          notes,
+          imagePath: productImage || null,
+          batchCode: batchId,
+        });
+
+        const mergedBatchRow = await resolveBatch(mergedTrace?.batch?.id);
+        const [enriched] = await enrichBatchesWithLineage(mergedBatchRow ? [mergedBatchRow] : []);
+        return res.status(201).json({ success: true, data: enriched, trace: mergedTrace });
       }
 
-      let finalQrCodeUrl = qrCodeUrl || null;
-      let finalTraceUrl = traceUrl || null;
-      if (isTransformingExisting && resolvedParents.length === 1) {
-        finalQrCodeUrl = resolvedParents[0].qr_code_path || finalQrCodeUrl;
-        finalTraceUrl = resolvedParents[0].trace_url || finalTraceUrl;
+      // Case 2: Single batch update/re-packaging prep -> keeps exact same Batch ID
+      if (uniqueParents.length === 1) {
+        const existingBatch = await resolveBatch(uniqueParents[0]);
+        if (!existingBatch) {
+          return res.status(404).json({ success: false, message: 'Source batch not found' });
+        }
+        if (existingBatch.current_owner_id !== distributor.id) {
+          return res.status(403).json({ success: false, message: 'You do not own this batch' });
+        }
+
+        const outQty = parseFloat(quantity);
+        const inputQty = Number(existingBatch.remaining_quantity || existingBatch.quantity);
+        const loss = Math.max(0, Number((inputQty - outQty).toFixed(4)));
+        const product = await findOrCreateProduct(
+          productName,
+          category || existingBatch.product?.category || 'Processed Goods',
+          'kg'
+        );
+
+        const updated = await BatchRepo.updateById(existingBatch.id, {
+          product_id: product.id,
+          quantity: outQty,
+          remaining_quantity: outQty,
+          price_per_unit: parseFloat(pricePerUnit),
+          status: 'IN_STOCK',
+          ...(productImage ? { image_path: productImage } : {}),
+        });
+
+        await ProcessingRecordRepo.create({
+          processor_id: distributor.id,
+          actor_role: 'DISTRIBUTOR',
+          output_batch_id: existingBatch.id,
+          input_quantity: inputQty,
+          processing_quantity: outQty,
+          processing_loss: loss,
+          transformation_notes: notes || null,
+          processing_status: 'COMPLETED',
+          processing_date: date ? new Date(date).toISOString() : new Date().toISOString(),
+        });
+
+        await BatchEventRepo.create({
+          batch_id: existingBatch.id,
+          sender_id: distributor.id,
+          actor_role: 'DISTRIBUTOR',
+          quantity_transferred: outQty,
+          event_type: 'PROCESSED',
+          event_details: {
+            itemType: 'DISTRIBUTED',
+            batchCode: existingBatch.batch_code,
+            productName: product.product_name,
+            inputQuantity: inputQty,
+            outputQuantity: outQty,
+            processingLoss: loss,
+            notes: notes || null,
+          },
+        });
+
+        const refreshed = await resolveBatch(updated.id);
+        const [enriched] = await enrichBatchesWithLineage(refreshed ? [refreshed] : []);
+        return res.status(200).json({ success: true, data: enriched });
       }
 
+      // Case 3: Standalone entry
       const product = await findOrCreateProduct(productName, category || 'Processed Goods', 'kg');
       const qty = parseFloat(quantity);
-
       const created = await BatchRepo.create({
         ...(batchId ? { batch_code: batchId } : {}),
         product_id: product.id,
         current_owner_id: distributor.id,
+        batch_type: 'ORIGINAL',
         stage: 'DISTRIBUTOR',
         quantity: qty,
         original_quantity: qty,
@@ -109,42 +180,25 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         harvest_date: date ? new Date(date).toISOString().split('T')[0] : null,
         status: 'IN_STOCK',
         image_path: productImage || null,
-        qr_code_path: finalQrCodeUrl,
-        trace_url: finalTraceUrl,
+        qr_code_path: qrCodeUrl || null,
+        trace_url: traceUrl || null,
       });
-
-      let amountToDeduct = qty;
-      for (const parentBatch of resolvedParents) {
-        if (amountToDeduct <= 0) break;
-        const avail = Number(parentBatch.remaining_quantity);
-        const deduct = avail > 0 ? Math.min(avail, amountToDeduct) : amountToDeduct;
-
-        if (avail > 0) {
-          await BatchRepo.updateById(parentBatch.id, {
-            remaining_quantity: Math.max(0, avail - deduct),
-          });
-        }
-        await BatchLineageRepo.create({
-          parent_batch_id: parentBatch.id,
-          child_batch_id: created.id,
-          quantity_used: deduct > 0 ? deduct : qty,
-        });
-        amountToDeduct -= deduct;
-      }
 
       await BatchEventRepo.create({
         batch_id: created.id,
         sender_id: distributor.id,
+        actor_role: 'DISTRIBUTOR',
+        quantity_transferred: qty,
         event_type: 'CREATED',
-        event_details: {
-          itemType: 'DISTRIBUTED',
-          parentBatchIds: resolvedParents.map((p) => p.id),
-        },
+        event_details: { itemType: 'DISTRIBUTED' },
       });
 
       const [enriched] = await enrichBatchesWithLineage([{ ...created, product, owner: distributor }]);
       return res.status(201).json({ success: true, data: enriched });
-    } catch (err) {
+    } catch (err: any) {
+      if (err instanceof TraceabilityError) {
+        return res.status(err.statusCode).json({ success: false, message: err.message });
+      }
       console.error('POST /api/v1/distributor/inventory error:', err);
       return res.status(500).json({ success: false, message: 'Internal server error' });
     }

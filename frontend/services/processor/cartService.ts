@@ -12,25 +12,25 @@ export const cartService = {
     return cartState;
   },
 
-  addToCart(harvestItem: FarmerHarvestItem, qty: number = 100) {
+  addToCart(harvestItem: FarmerHarvestItem, _qty?: number) {
+    const fullBatchQty = harvestItem.quantity;
     const existing = cartState.find(item => item.harvestItem.id === harvestItem.id);
-    const maxAvailable = harvestItem.quantity || 100000;
     if (existing) {
-      existing.selectedQuantity = Math.min(maxAvailable, existing.selectedQuantity + qty);
+      // Full-batch purchases only: keep entire batch quantity
+      existing.selectedQuantity = fullBatchQty;
     } else {
       cartState.push({
         harvestItem,
-        selectedQuantity: Math.min(maxAvailable, qty)
+        selectedQuantity: fullBatchQty
       });
     }
     notify();
   },
 
-  updateQuantity(harvestItemId: string, newQty: number) {
+  updateQuantity(harvestItemId: string, _newQty: number) {
     const item = cartState.find(i => i.harvestItem.id === harvestItemId);
     if (item) {
-      const maxAvailable = item.harvestItem.quantity || 100000;
-      item.selectedQuantity = Math.min(maxAvailable, Math.max(1, newQty));
+      item.selectedQuantity = item.harvestItem.quantity;
       notify();
     }
   },

@@ -21,6 +21,7 @@ pnpm-debug.log*
 .env
 .env.*
 !.env.example
+*.pem
 
 # Dependencies & caches
 node_modules/
@@ -38,8 +39,10 @@ coverage/
 *.tsbuildinfo
 next-env.d.ts
 
-# Vercel
-.vercel
+# Vercel & Supabase CLI local state
+.vercel/
+supabase/.temp/
+supabase/.branches/
 
 # Temporary files
 tmp/

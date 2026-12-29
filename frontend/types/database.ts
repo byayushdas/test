@@ -9,7 +9,15 @@ export type Json =
 export type UserRole = 'FARMER' | 'PROCESSOR' | 'DISTRIBUTOR' | 'RETAILER' | 'ADMIN';
 export type SupplyChainStage = 'FARMER' | 'PROCESSOR' | 'DISTRIBUTOR' | 'RETAILER';
 export type KycStatus = 'PENDING_VERIFICATION' | 'VERIFIED' | 'REJECTED';
-export type BatchStatus = 'UNLISTED' | 'LISTED' | 'IN_STOCK' | 'DISPATCHED' | 'SOLD' | 'ARCHIVED';
+export type BatchStatus =
+  | 'UNLISTED'
+  | 'LISTED'
+  | 'IN_STOCK'
+  | 'DISPATCHED'
+  | 'SOLD'
+  | 'ARCHIVED'
+  | 'MERGED';
+export type BatchType = 'ORIGINAL' | 'MERGED';
 export type BatchEventType =
   | 'CREATED'
   | 'LISTED'
@@ -18,9 +26,18 @@ export type BatchEventType =
   | 'DISPATCHED'
   | 'DELIVERED'
   | 'PROCESSED'
+  | 'MERGED'
+  | 'SHIPMENT_GROUPED'
   | 'SOLD'
   | 'ARCHIVED'
   | 'UPDATED';
+export type ShipmentGroupStatus =
+  | 'CREATED'
+  | 'DISPATCHED'
+  | 'PARTIALLY_RECEIVED'
+  | 'DELIVERED'
+  | 'CANCELLED';
+export type ShipmentItemReceiptStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED';
 export type ProcessingStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
 export type DeliveryStatus =
   | 'PENDING_SELLER_ACCEPTANCE'
@@ -448,6 +465,13 @@ export interface Database {
           batch_code: string;
           product_id: string;
           current_owner_id: string;
+          origin_farmer_id: string | null;
+          origin_farm_location: string | null;
+          crop_variety: string | null;
+          cultivation_date: string | null;
+          quality_grade: string | null;
+          certification_details: Json;
+          batch_type: BatchType;
           stage: SupplyChainStage;
           quantity: number;
           original_quantity: number | null;
@@ -466,6 +490,13 @@ export interface Database {
           batch_code?: string;
           product_id: string;
           current_owner_id: string;
+          origin_farmer_id?: string | null;
+          origin_farm_location?: string | null;
+          crop_variety?: string | null;
+          cultivation_date?: string | null;
+          quality_grade?: string | null;
+          certification_details?: Json;
+          batch_type?: BatchType;
           stage: SupplyChainStage;
           quantity: number;
           original_quantity?: number | null;
@@ -484,6 +515,13 @@ export interface Database {
           batch_code?: string;
           product_id?: string;
           current_owner_id?: string;
+          origin_farmer_id?: string | null;
+          origin_farm_location?: string | null;
+          crop_variety?: string | null;
+          cultivation_date?: string | null;
+          quality_grade?: string | null;
+          certification_details?: Json;
+          batch_type?: BatchType;
           stage?: SupplyChainStage;
           quantity?: number;
           original_quantity?: number | null;
@@ -511,6 +549,13 @@ export interface Database {
             isOneToOne: false;
             referencedRelation: 'profiles';
             referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'batches_origin_farmer_id_fkey';
+            columns: ['origin_farmer_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
           }
         ];
       };
@@ -520,6 +565,7 @@ export interface Database {
           parent_batch_id: string;
           child_batch_id: string;
           quantity_used: number;
+          transformation_type: string;
           created_at: string;
         };
         Insert: {
@@ -527,6 +573,7 @@ export interface Database {
           parent_batch_id: string;
           child_batch_id: string;
           quantity_used: number;
+          transformation_type?: string;
           created_at?: string;
         };
         Update: {
@@ -534,6 +581,7 @@ export interface Database {
           parent_batch_id?: string;
           child_batch_id?: string;
           quantity_used?: number;
+          transformation_type?: string;
           created_at?: string;
         };
         Relationships: [
@@ -559,6 +607,11 @@ export interface Database {
           batch_id: string;
           sender_id: string | null;
           receiver_id: string | null;
+          actor_role: string | null;
+          location: string | null;
+          quantity_transferred: number | null;
+          order_id: string | null;
+          shipment_id: string | null;
           event_type: BatchEventType;
           event_details: Json;
           event_timestamp: string;
@@ -569,6 +622,11 @@ export interface Database {
           batch_id: string;
           sender_id?: string | null;
           receiver_id?: string | null;
+          actor_role?: string | null;
+          location?: string | null;
+          quantity_transferred?: number | null;
+          order_id?: string | null;
+          shipment_id?: string | null;
           event_type: BatchEventType;
           event_details?: Json;
           event_timestamp?: string;
@@ -579,6 +637,11 @@ export interface Database {
           batch_id?: string;
           sender_id?: string | null;
           receiver_id?: string | null;
+          actor_role?: string | null;
+          location?: string | null;
+          quantity_transferred?: number | null;
+          order_id?: string | null;
+          shipment_id?: string | null;
           event_type?: BatchEventType;
           event_details?: Json;
           event_timestamp?: string;
@@ -612,8 +675,12 @@ export interface Database {
         Row: {
           id: string;
           processor_id: string;
+          actor_role: string;
           output_batch_id: string;
+          input_quantity: number | null;
           processing_quantity: number;
+          processing_loss: number;
+          transformation_notes: string | null;
           processing_status: ProcessingStatus;
           processing_date: string | null;
           created_at: string;
@@ -621,8 +688,12 @@ export interface Database {
         Insert: {
           id?: string;
           processor_id: string;
+          actor_role?: string;
           output_batch_id: string;
+          input_quantity?: number | null;
           processing_quantity: number;
+          processing_loss?: number;
+          transformation_notes?: string | null;
           processing_status?: ProcessingStatus;
           processing_date?: string | null;
           created_at?: string;
@@ -630,8 +701,12 @@ export interface Database {
         Update: {
           id?: string;
           processor_id?: string;
+          actor_role?: string;
           output_batch_id?: string;
+          input_quantity?: number | null;
           processing_quantity?: number;
+          processing_loss?: number;
+          transformation_notes?: string | null;
           processing_status?: ProcessingStatus;
           processing_date?: string | null;
           created_at?: string;
@@ -649,6 +724,127 @@ export interface Database {
             columns: ['output_batch_id'];
             isOneToOne: false;
             referencedRelation: 'batches';
+            referencedColumns: ['id'];
+          }
+        ];
+      };
+      shipments: {
+        Row: {
+          id: string;
+          shipment_code: string;
+          distributor_id: string;
+          retailer_id: string;
+          total_quantity: number;
+          status: ShipmentGroupStatus;
+          qr_code_path: string | null;
+          trace_url: string | null;
+          destination_address: string | null;
+          dispatched_at: string | null;
+          delivered_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          shipment_code?: string;
+          distributor_id: string;
+          retailer_id: string;
+          total_quantity?: number;
+          status?: ShipmentGroupStatus;
+          qr_code_path?: string | null;
+          trace_url?: string | null;
+          destination_address?: string | null;
+          dispatched_at?: string | null;
+          delivered_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          shipment_code?: string;
+          distributor_id?: string;
+          retailer_id?: string;
+          total_quantity?: number;
+          status?: ShipmentGroupStatus;
+          qr_code_path?: string | null;
+          trace_url?: string | null;
+          destination_address?: string | null;
+          dispatched_at?: string | null;
+          delivered_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'shipments_distributor_id_fkey';
+            columns: ['distributor_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'shipments_retailer_id_fkey';
+            columns: ['retailer_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          }
+        ];
+      };
+      shipment_items: {
+        Row: {
+          id: string;
+          shipment_id: string;
+          batch_id: string;
+          order_id: string | null;
+          quantity: number;
+          receipt_status: ShipmentItemReceiptStatus;
+          rejection_reason: string | null;
+          received_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          shipment_id: string;
+          batch_id: string;
+          order_id?: string | null;
+          quantity: number;
+          receipt_status?: ShipmentItemReceiptStatus;
+          rejection_reason?: string | null;
+          received_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          shipment_id?: string;
+          batch_id?: string;
+          order_id?: string | null;
+          quantity?: number;
+          receipt_status?: ShipmentItemReceiptStatus;
+          rejection_reason?: string | null;
+          received_at?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'shipment_items_shipment_id_fkey';
+            columns: ['shipment_id'];
+            isOneToOne: false;
+            referencedRelation: 'shipments';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'shipment_items_batch_id_fkey';
+            columns: ['batch_id'];
+            isOneToOne: false;
+            referencedRelation: 'batches';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'shipment_items_order_id_fkey';
+            columns: ['order_id'];
+            isOneToOne: false;
+            referencedRelation: 'orders';
             referencedColumns: ['id'];
           }
         ];

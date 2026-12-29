@@ -94,6 +94,11 @@ export async function handleMarketplaceGet(
           hasQrCode: !!b.qr_code_path,
           imageUrl: b.image_path || '',
           traceUrl: b.trace_url,
+          cropVariety: b.crop_variety || undefined,
+          cultivationDate: b.cultivation_date || undefined,
+          qualityGrade: b.quality_grade || undefined,
+          certificationDetails: b.certification_details || {},
+          batchType: b.batch_type || 'ORIGINAL',
         };
       }
 
@@ -126,6 +131,11 @@ export async function handleMarketplaceGet(
           hasQrCode: !!b.qr_code_path,
           imageUrl: b.image_path || '',
           traceUrl: b.trace_url,
+          cropVariety: b.crop_variety || undefined,
+          cultivationDate: b.cultivation_date || undefined,
+          qualityGrade: b.quality_grade || undefined,
+          certificationDetails: b.certification_details || {},
+          batchType: b.batch_type || 'ORIGINAL',
         };
       }
 
@@ -192,10 +202,12 @@ export async function handleMarketplaceOrderPost(req: NextApiRequest, res: NextA
     if (!buyer) return res.status(404).json({ success: false, message: 'Buyer not found' });
 
     const qty = parseFloat(quantityKg);
-    if (qty > Number(batch.remaining_quantity)) {
-      return res
-        .status(400)
-        .json({ success: false, message: `Only ${batch.remaining_quantity} units available` });
+    const available = Number(batch.remaining_quantity);
+    if (Math.abs(qty - available) > 0.0001) {
+      return res.status(400).json({
+        success: false,
+        message: `Partial batch purchase is not allowed. You must purchase the entire batch (${available} ${batch.product?.unit || 'kg'}).`,
+      });
     }
 
     const created = await OrderRepo.create({

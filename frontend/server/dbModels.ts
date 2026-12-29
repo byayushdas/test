@@ -255,6 +255,8 @@ export const ProcessingRecordRepo = {
 
 export const OrderRepo = createServerTableModel('orders');
 export const OrderItemRepo = createServerTableModel('order_items');
+export const ShipmentRepo = createServerTableModel('shipments');
+export const ShipmentItemRepo = createServerTableModel('shipment_items');
 
 export const OrderStatusHistoryRepo = {
   ...createServerTableModel('order_status_history'),

@@ -59,6 +59,10 @@ export default function HarvestHub() {
   // Form State
   const [cropCategory, setCropCategory] = useState("Grains");
   const [cropName, setCropName] = useState("");
+  const [cropVariety, setCropVariety] = useState("");
+  const [cultivationDate, setCultivationDate] = useState("");
+  const [qualityGrade, setQualityGrade] = useState("");
+  const [certificationDetails, setCertificationDetails] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 4;
 
@@ -173,7 +177,10 @@ export default function HarvestHub() {
           roleId: roleId,
           cropName: currentCrop,
           category: cropCategory,
-
+          cropVariety: cropVariety.trim() || undefined,
+          cultivationDate: cultivationDate || undefined,
+          qualityGrade: qualityGrade.trim() || undefined,
+          certificationDetails: certificationDetails.trim() || undefined,
           quantity: quantity,
           pricePerKg: price,
           harvestDate: dateToSave,
@@ -399,6 +406,61 @@ export default function HarvestHub() {
                     required
                   />
 
+                </div>
+              </div>
+
+              {/* Crop Variety & Cultivation Date */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-stone-500 font-bold uppercase text-[10px] tracking-wider block mb-1.5">
+                    Crop / Rice Variety
+                  </label>
+                  <input
+                    type="text"
+                    value={cropVariety}
+                    onChange={(e) => setCropVariety(e.target.value)}
+                    placeholder="e.g. Pusa Basmati 1121, Sona Masoori"
+                    className="w-full bg-[#F2EFE8] border border-[#E3DFD5] rounded-2xl px-4 py-3 text-stone-800 placeholder-stone-400 focus:outline-none focus:border-[#607D5B] transition text-xs font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="text-stone-500 font-bold uppercase text-[10px] tracking-wider block mb-1.5">
+                    Cultivation Date
+                  </label>
+                  <input
+                    type="date"
+                    value={cultivationDate}
+                    onChange={(e) => setCultivationDate(e.target.value)}
+                    className="w-full bg-[#F2EFE8] border border-[#E3DFD5] rounded-2xl px-4 py-3 text-stone-800 focus:outline-none focus:border-[#607D5B] transition text-xs font-semibold"
+                  />
+                </div>
+              </div>
+
+              {/* Quality Grade & Certifications */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-stone-500 font-bold uppercase text-[10px] tracking-wider block mb-1.5">
+                    Quality Grade
+                  </label>
+                  <input
+                    type="text"
+                    value={qualityGrade}
+                    onChange={(e) => setQualityGrade(e.target.value)}
+                    placeholder="e.g. Grade A / Moisture < 12%"
+                    className="w-full bg-[#F2EFE8] border border-[#E3DFD5] rounded-2xl px-4 py-3 text-stone-800 placeholder-stone-400 focus:outline-none focus:border-[#607D5B] transition text-xs font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="text-stone-500 font-bold uppercase text-[10px] tracking-wider block mb-1.5">
+                    Certification Details
+                  </label>
+                  <input
+                    type="text"
+                    value={certificationDetails}
+                    onChange={(e) => setCertificationDetails(e.target.value)}
+                    placeholder="e.g. NPOP Organic #8821"
+                    className="w-full bg-[#F2EFE8] border border-[#E3DFD5] rounded-2xl px-4 py-3 text-stone-800 placeholder-stone-400 focus:outline-none focus:border-[#607D5B] transition text-xs font-semibold"
+                  />
                 </div>
               </div>
 

@@ -21,12 +21,18 @@ import {
   Pencil,
   Trash2,
   Package,
-  ArrowRight
+  ArrowRight,
+  GitMerge
 } from "lucide-react";
+import MergeBatchesModal, { MergeableBatchOption } from "@/components/traceability/MergeBatchesModal";
 
 
 export interface InventoryItem {
   id: string; // e.g. DIST-2026-001 or BATCH-2026-0079
+  batchCode?: string;
+  rawStatus?: string;
+  quantityKg?: number;
+  cropVariety?: string;
   itemType: "DISTRIBUTED" | "RAW"; // Distributed Product vs Purchased Raw Crop
   productName: string;
   category: string;
@@ -52,41 +58,47 @@ export default function SupplyHubPage() {
 
   // Initial inventory initialized as empty array
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [isMergeOpen, setIsMergeOpen] = useState(false);
+  const [mergeSuccessMsg, setMergeSuccessMsg] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 4;
 
+  const fetchInventory = async () => {
+    if (!distributorId) return;
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/v1/distributor/inventory?userId=${distributorId}`);
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && Array.isArray(json.data)) {
+          const mapped = json.data.map((item: any) => ({
+            id: item._id || item.batchId,
+            batchCode: item.batchCode || item.batchId,
+            rawStatus: item.rawStatus,
+            quantityKg: Number(item.quantity || 0),
+            cropVariety: item.cropVariety,
+            itemType: item.itemType || "DISTRIBUTED",
+            productName: item.productName,
+            category: item.category,
+            quantity: `${item.quantity} kg`,
+            pricePerUnit: `₹${item.pricePerUnit}/kg`,
+            date: item.date ? new Date(item.date).toLocaleDateString("en-GB") : "",
+            status: item.status,
+            parentRawBatchId: item.parentProcessedBatchId,
+            productImage: item.productImage || undefined,
+            qrCodeUrl: item.qrCodeUrl || "",
+            processingStatus: item.processingStatus,
+            remainingStock: item.remainingStock ? `${item.remainingStock} kg` : undefined,
+            processingQuantity: item.processingQuantity ? `${item.processingQuantity} kg` : undefined,
+          }));
+          setInventory(mapped);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to fetch distributor inventory:", err);
+    }
+  };
 
   useEffect(() => {
-    if (!distributorId) return;
-    const fetchInventory = async () => {
-      try {
-        const res = await fetch(`${BACKEND_URL}/api/v1/distributor/inventory?userId=${distributorId}`);
-        if (res.ok) {
-          const json = await res.json();
-          if (json.success && Array.isArray(json.data)) {
-            const mapped = json.data.map((item: any) => ({
-              id: item._id || item.batchId,
-              itemType: item.itemType || "DISTRIBUTED",
-              productName: item.productName,
-              category: item.category,
-              quantity: `${item.quantity} kg`,
-              pricePerUnit: `₹${item.pricePerUnit}/kg`,
-              date: item.date ? new Date(item.date).toLocaleDateString("en-GB") : "",
-              status: item.status,
-              parentRawBatchId: item.parentProcessedBatchId,
-              productImage: item.productImage || undefined,
-              qrCodeUrl: item.qrCodeUrl || "",
-              processingStatus: item.processingStatus,
-              remainingStock: item.remainingStock ? `${item.remainingStock} kg` : undefined,
-              processingQuantity: item.processingQuantity ? `${item.processingQuantity} kg` : undefined,
-            }));
-            setInventory(mapped);
-          }
-        }
-      } catch (err) {
-        console.error("Failed to fetch distributor inventory:", err);
-      }
-    };
     fetchInventory();
   }, [distributorId]);
 
@@ -427,7 +439,22 @@ export default function SupplyHubPage() {
               </h1>
             </div>
           </div>
+          <button
+            type="button"
+            onClick={() => setIsMergeOpen(true)}
+            className="px-4 py-2.5 rounded-2xl bg-[#7BA05B] hover:bg-[#688A4D] text-[#1F2A1A] font-extrabold text-xs flex items-center gap-2 shadow-sm cursor-pointer transition"
+          >
+            <GitMerge className="w-4 h-4" />
+            <span>Merge 2+ Batches</span>
+          </button>
         </div>
+
+        {mergeSuccessMsg && (
+          <div className="p-4 bg-[#EDF0E6] border border-[#6F7D61]/30 rounded-2xl text-xs text-[#58664C] font-bold flex items-center gap-2">
+            <CheckCircle2 className="w-5 h-5 shrink-0" />
+            <span>{mergeSuccessMsg}</span>
+          </div>
+        )}
 
         {submitted && (
           <div className="p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl text-xs text-emerald-400 font-bold flex items-center gap-2 animate-in fade-in duration-300 shadow-lg">
@@ -1270,6 +1297,27 @@ export default function SupplyHubPage() {
         );
       })()}
 
+      <MergeBatchesModal
+        isOpen={isMergeOpen}
+        onClose={() => setIsMergeOpen(false)}
+        actorId={distributorId}
+        actorRole="DISTRIBUTOR"
+        availableBatches={inventory.map((i): MergeableBatchOption => ({
+          id: i.id,
+          batchCode: i.batchCode || i.id,
+          productName: i.productName,
+          category: i.category,
+          quantityKg: i.quantityKg ?? (parseFloat(i.quantity) || 0),
+          rawStatus: i.rawStatus,
+          cropVariety: i.cropVariety,
+        }))}
+        onMerged={(mergedTrace) => {
+          fetchInventory();
+          const code = mergedTrace?.batch?.batchCode || "New Merged Batch";
+          setMergeSuccessMsg(`Merged into new batch ${code} with complete parent lineage preserved.`);
+          setTimeout(() => setMergeSuccessMsg(null), 6000);
+        }}
+      />
     </div>
   );
 }

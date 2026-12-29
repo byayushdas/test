@@ -54,6 +54,7 @@ const BATCH_STATUS_DISPLAY: Record<string, string> = {
   DISPATCHED: 'Dispatched',
   SOLD: 'Sold',
   ARCHIVED: 'Archived',
+  MERGED: 'Merged',
 };
 
 const BATCH_STATUS_SQL: Record<string, BatchStatus> = {
@@ -69,6 +70,8 @@ const BATCH_STATUS_SQL: Record<string, BatchStatus> = {
   SOLD: 'SOLD',
   Archived: 'ARCHIVED',
   ARCHIVED: 'ARCHIVED',
+  Merged: 'MERGED',
+  MERGED: 'MERGED',
 };
 
 export function toDisplayBatchStatus(status?: string | null): string {
@@ -703,13 +706,21 @@ export function formatBatch(
     id: b.id,
     batchId: b.batch_code,
     batchCode: b.batch_code,
+    batchType: b.batch_type || 'ORIGINAL',
     stage: b.stage,
     itemType,
-    farmerId: b.stage === 'FARMER' ? b.current_owner_id : undefined,
+    originFarmerId: b.origin_farmer_id || undefined,
+    originFarmLocation: b.origin_farm_location || undefined,
+    cropVariety: b.crop_variety || undefined,
+    cultivationDate: b.cultivation_date || undefined,
+    qualityGrade: b.quality_grade || undefined,
+    certificationDetails: b.certification_details || {},
+    farmerId: b.stage === 'FARMER' ? b.current_owner_id : b.origin_farmer_id || undefined,
     processorId: b.stage === 'PROCESSOR' ? b.current_owner_id : undefined,
     distributorId: b.stage === 'DISTRIBUTOR' ? b.current_owner_id : undefined,
     retailerId: b.stage === 'RETAILER' ? b.current_owner_id : undefined,
     roleId: b.owner?.unique_id || '',
+    ownerName: b.owner?.name || undefined,
     cropName: product.product_name || '',
     productName: product.product_name || '',
     category: product.category || 'General',
@@ -733,6 +744,8 @@ export function formatBatch(
     rawStatus: b.status,
     processingStatus: eventMeta.processingStatus || processingStatus,
     processingQuantity: procRecord ? Number(procRecord.processing_quantity) : 0,
+    processingInputQuantity: procRecord?.input_quantity ? Number(procRecord.input_quantity) : undefined,
+    processingLoss: procRecord?.processing_loss ? Number(procRecord.processing_loss) : 0,
     processingHistory: childLinks.map((c) => ({
       processedBatchId: c.child_batch_id,
       quantityUsed: Number(c.quantity_used),
@@ -1020,15 +1033,19 @@ export async function rejectOrderOrDelivery(
     for (const item of order.items || []) {
       const batch = item.batch;
       if (batch) {
-        const restockedQty = Number(batch.remaining_quantity) + Number(item.quantity);
-        const restoredStatus: BatchStatus = ['SOLD', 'ARCHIVED', 'DISPATCHED', 'UNLISTED'].includes(
-          batch.status
-        )
-          ? 'LISTED'
-          : batch.status;
         await BatchRepo.updateById(batch.id, {
-          remaining_quantity: Math.min(Number(batch.quantity), restockedQty),
-          status: restoredStatus,
+          remaining_quantity: Number(batch.quantity),
+          status: 'LISTED',
+        });
+      }
+    }
+  } else {
+    for (const item of order.items || []) {
+      const batch = item.batch;
+      if (batch) {
+        await BatchRepo.updateById(batch.id, {
+          remaining_quantity: Number(batch.quantity),
+          status: 'IN_STOCK',
         });
       }
     }
@@ -1088,53 +1105,34 @@ export async function receiveShipment(
     const parentBatch = item.batch;
     if (!parentBatch) continue;
 
-    const { data: existingChildren } = await supabaseAdmin
-      .from('batch_lineage')
-      .select(
-        'child_batch_id, child:batches!batch_lineage_child_batch_id_fkey(id, current_owner_id, stage)'
-      )
-      .eq('parent_batch_id', parentBatch.id);
-
-    const alreadyMinted = (existingChildren || []).some((c: any) => {
-      const child = Array.isArray(c.child) ? c.child[0] : c.child;
-      return child?.current_owner_id === order.buyer_id && child?.stage === buyerStage;
+    // Normal ownership transfer: Batch ID remains unchanged!
+    // Transfer current_owner_id and stage on the existing batch row without creating a new Batch ID.
+    const previousStage = parentBatch.stage;
+    await BatchRepo.updateById(parentBatch.id, {
+      current_owner_id: order.buyer_id,
+      stage: buyerStage,
+      remaining_quantity: Number(parentBatch.quantity),
+      status: 'IN_STOCK',
     });
 
-    if (!alreadyMinted) {
-      const mintedBatch = await BatchRepo.create({
-        product_id: parentBatch.product_id,
-        current_owner_id: order.buyer_id,
-        stage: buyerStage,
-        quantity: Number(item.quantity),
-        original_quantity: Number(item.quantity),
-        remaining_quantity: Number(item.quantity),
-        price_per_unit: Number(item.price_per_unit),
-        harvest_date: parentBatch.harvest_date,
-        status: 'IN_STOCK',
-        image_path: parentBatch.image_path,
-        qr_code_path: parentBatch.qr_code_path,
-        trace_url: parentBatch.trace_url,
-      });
-
-      await BatchLineageRepo.create({
-        parent_batch_id: parentBatch.id,
-        child_batch_id: mintedBatch.id,
-        quantity_used: Number(item.quantity),
-      });
-
-      await BatchEventRepo.create({
-        batch_id: mintedBatch.id,
-        sender_id: order.seller_id,
-        receiver_id: order.buyer_id,
-        event_type: 'DELIVERED',
-        event_details: {
-          itemType: 'RAW',
-          orderNumber: order.order_number,
-          parentBatchId: parentBatch.id,
-          supplierName: order.seller?.name || '',
-        },
-      });
-    }
+    await BatchEventRepo.create({
+      batch_id: parentBatch.id,
+      sender_id: order.seller_id,
+      receiver_id: order.buyer_id,
+      actor_role: buyerStage,
+      location: order.delivery_address || null,
+      quantity_transferred: Number(item.quantity),
+      order_id: order.id,
+      event_type: 'OWNERSHIP_TRANSFERRED',
+      event_details: {
+        orderNumber: order.order_number,
+        sellerName: order.seller?.name || '',
+        buyerName: order.buyer?.name || '',
+        fromStage: previousStage,
+        toStage: buyerStage,
+        batchCode: parentBatch.batch_code,
+      },
+    });
   }
 
   return { data: formatOrder({ ...order, ...updated }) };

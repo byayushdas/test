@@ -23,6 +23,9 @@ import {
 import ShipmentCard from "@/components/shared/ShipmentCard";
 import Pagination from "@/components/shared/Pagination";
 import RateOrderModal from "@/components/profile/RateOrderModal";
+import GroupShipmentModal, { GroupableBatchOption } from "@/components/traceability/GroupShipmentModal";
+import Link from "next/link";
+import { Boxes, QrCode, ExternalLink } from "lucide-react";
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "";
 
@@ -62,7 +65,40 @@ export default function DistributorShipmentsPage() {
 
   const [notification, setNotification] = useState<string | null>(null);
   const [rateModalItem, setRateModalItem] = useState<ShipmentItem | null>(null);
+  const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
+  const [groupedShipments, setGroupedShipments] = useState<any[]>([]);
+  const [availableBatches, setAvailableBatches] = useState<GroupableBatchOption[]>([]);
   const distributorId = (session?.user as any)?.id || (session?.user as any)?.distributorId || "";
+
+  const fetchGroupingData = async () => {
+    if (!distributorId) return;
+    try {
+      const [groupRes, invRes] = await Promise.all([
+        fetch(`${BACKEND_URL}/api/v1/distributor/shipments/group?userId=${distributorId}&role=DISTRIBUTOR`),
+        fetch(`${BACKEND_URL}/api/v1/distributor/inventory?userId=${distributorId}`),
+      ]);
+      if (groupRes.ok) {
+        const gJson = await groupRes.json();
+        if (gJson.success && Array.isArray(gJson.data)) setGroupedShipments(gJson.data);
+      }
+      if (invRes.ok) {
+        const iJson = await invRes.json();
+        if (iJson.success && Array.isArray(iJson.data)) {
+          setAvailableBatches(
+            iJson.data.map((b: any) => ({
+              id: b._id || b.id,
+              batchCode: b.batchCode || b.batchId,
+              productName: b.productName,
+              quantityKg: Number(b.quantity || 0),
+              rawStatus: b.rawStatus,
+            }))
+          );
+        }
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
 
   useEffect(() => {
     const fetchIncoming = async () => {
@@ -130,6 +166,7 @@ export default function DistributorShipmentsPage() {
     };
 
     if (distributorId) {
+      fetchGroupingData();
       if (activeSignal === "INCOMING") fetchIncoming();
       else fetchOutgoing();
     }
@@ -258,7 +295,17 @@ export default function DistributorShipmentsPage() {
           </div>
 
           {/* MAIN TAB SWITCHER IN TOP RIGHT HEADER (INCOMING vs OUTGOING) */}
-          <div className="flex items-center bg-[#FFFCF5] p-1.5 rounded-[20px] border border-[#DADFCF] text-xs font-bold">
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setIsGroupModalOpen(true)}
+              className="px-4 py-2.5 rounded-[16px] bg-[#58664C] hover:bg-[#4A573F] text-[#FFFCF5] font-bold text-xs flex items-center gap-2 shadow-sm cursor-pointer transition"
+            >
+              <Boxes className="w-4 h-4" />
+              <span>Group Batches into Shipment</span>
+            </button>
+
+            <div className="flex items-center bg-[#FFFCF5] p-1.5 rounded-[20px] border border-[#DADFCF] text-xs font-bold">
             <button
               onClick={() => { setActiveSignal("INCOMING"); setCurrentPage(1); }}
               className={`px-4 py-2 rounded-[12px] transition cursor-pointer flex items-center ${
@@ -283,6 +330,7 @@ export default function DistributorShipmentsPage() {
               <span>Outgoing Shipments</span>
             </button>
           </div>
+          </div>
         </div>
 
         {notification && (
@@ -293,6 +341,70 @@ export default function DistributorShipmentsPage() {
         )}
 
 
+
+        {/* GROUPED MULTI-BATCH SHIPMENTS */}
+        {activeSignal === "OUTGOING" && groupedShipments.length > 0 && (
+          <div className="space-y-4">
+            <h2 className="text-sm font-extrabold uppercase tracking-wider text-[#58664C]">
+              Grouped Multi-Batch Shipments ({groupedShipments.length})
+            </h2>
+            {groupedShipments.map((shp) => (
+              <div
+                key={shp.id}
+                className="bg-[#FFFCF5] border border-[#DADFCF] rounded-2xl p-5 space-y-4 shadow-sm"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DADFCF] pb-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="font-mono text-xs font-extrabold px-3 py-1 rounded-xl bg-[#EDF0E6] text-[#58664C] border border-[#6F7D61]/20">
+                      {shp.shipment_code}
+                    </span>
+                    <span className="text-xs font-bold text-[#283025]">
+                      To: {shp.retailer?.name || "Retailer"}
+                    </span>
+                    <span className="text-xs text-[#69705E]">
+                      ({Number(shp.total_quantity || 0)} kg total)
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#FAEDCD] text-[#283025] border border-[#CCD5AE]">
+                      {shp.status}
+                    </span>
+                    <Link
+                      href={`/trace/shipment/${shp.shipment_code}`}
+                      className="text-xs font-bold text-[#58664C] hover:underline flex items-center gap-1"
+                    >
+                      <QrCode className="w-3.5 h-3.5" /> Manifest <ExternalLink className="w-3 h-3" />
+                    </Link>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {(shp.items || []).map((item: any) => (
+                    <div
+                      key={item.id}
+                      className="p-3 rounded-xl bg-[#FAEDCD]/60 border border-[#CCD5AE] text-xs space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <Link
+                          href={`/trace/${item.batch?.batch_code || item.batch_id}`}
+                          className="font-mono font-bold text-[#58664C] hover:underline truncate"
+                        >
+                          {item.batch?.batch_code || item.batch_id}
+                        </Link>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#FFFCF5] border border-[#DADFCF]">
+                          {item.receipt_status}
+                        </span>
+                      </div>
+                      <p className="font-semibold text-[#283025] truncate">
+                        {item.batch?.product?.product_name || "Batch"} • {Number(item.quantity)} kg
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* SHIPMENT CARDS LIST */}
         <div className="space-y-6">
@@ -330,6 +442,18 @@ export default function DistributorShipmentsPage() {
 
       </div>
 
+      <GroupShipmentModal
+        isOpen={isGroupModalOpen}
+        onClose={() => setIsGroupModalOpen(false)}
+        distributorId={distributorId}
+        availableBatches={availableBatches}
+        onCreated={(shipment) => {
+          setNotification(`Created grouped shipment ${shipment?.shipment_code || "SHIPMENT"}!`);
+          setTimeout(() => setNotification(null), 5000);
+          setActiveSignal("OUTGOING");
+          fetchGroupingData();
+        }}
+      />
       {/* REJECTION REASON MODAL WITH PROFESSIONAL UI & WRITTEN SECTION FOR OTHER */}
       {rateModalItem && rateModalItem.counterpartyId && distributorId && (
         <RateOrderModal

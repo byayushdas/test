@@ -58,14 +58,14 @@ export default function RetailerMarketplace() {
   }, [searchQuery]);
 
   const handleAddToCart = async (item: FarmerHarvestItem) => {
-    const qty = Math.min(1, item.quantity);
+    const qty = item.quantity;
     cartService.addToCart(item, qty);
     try {
       await marketplaceService.addToCartApi(item.id, qty);
-      toast(`Successfully added ${item.cropName} to cart!`, "success");
+      toast(`Added full batch ${item.batchId} (${qty} ${item.unit}) to cart!`, "success");
     } catch (e) {
       console.warn("Backend cart sync fallback", e);
-      toast(`Added ${item.cropName} to cart (local mode)`, "info");
+      toast(`Added full batch ${item.batchId} (${qty} ${item.unit}) to cart`, "info");
     }
   };
 

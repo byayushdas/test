@@ -665,53 +665,9 @@ export default function DistributorCartPage() {
                     </div>
 
                     <div className="flex items-center gap-4 text-right">
-                      {/* Quantity Selector */}
-                      <div className="flex items-center gap-2 bg-[#FAEDCD] border border-[#CCD5AE] rounded-[20px] p-1 shadow-inner">
-                        <button
-                          type="button"
-                          onClick={() => handleUpdateQty(item.harvestItem.id, -5, item.selectedQuantity)}
-                          className="w-7 h-7 rounded-[12px] bg-[#FEFAE0] hover:bg-[#FAEDCD] text-[#69705E] hover:text-[#58664C] flex items-center justify-center transition cursor-pointer active:scale-95 shrink-0"
-                        >
-                          <Minus className="h-3 w-3" />
-                        </button>
-
-                        <div className="flex items-center justify-center px-1">
-                          <input
-                            type="number"
-                            min="1"
-                            max={item.harvestItem.quantity}
-                            step="5"
-                            value={item.selectedQuantity === 0 ? "" : item.selectedQuantity}
-                            onChange={(e) => {
-                              const raw = e.target.value;
-                              if (raw === "") {
-                                cartService.updateQuantity(item.harvestItem.id, 0);
-                              } else {
-                                const val = parseInt(raw, 10);
-                                if (!isNaN(val) && val >= 0) {
-                                  cartService.updateQuantity(item.harvestItem.id, Math.min(item.harvestItem.quantity || 100000, val));
-                                }
-                              }
-                            }}
-                            onBlur={() => {
-                              if (item.selectedQuantity <= 0) {
-                                cartService.updateQuantity(item.harvestItem.id, 1);
-                              }
-                            }}
-                            className="w-12 bg-transparent text-center text-xs font-bold text-[#283025] focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                          />
-                          <span className="text-[11px] font-bold text-[#69705E] select-none ml-0.5">
-                            {item.harvestItem.unit}
-                          </span>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => handleUpdateQty(item.harvestItem.id, 5, item.selectedQuantity)}
-                          className="w-7 h-7 rounded-[12px] bg-[#7BA05B]/10 hover:bg-[#7BA05B]/20 text-[#58664C] flex items-center justify-center transition cursor-pointer active:scale-95 shrink-0"
-                        >
-                          <Plus className="h-3 w-3" />
-                        </button>
+                      {/* Full Batch Quantity Badge (Partial sale disallowed) */}
+                      <div className="px-3.5 py-2 bg-[#FAEDCD] border border-[#CCD5AE] rounded-[16px] text-xs font-bold text-[#283025]">
+                        Full Batch: {item.selectedQuantity} {item.harvestItem.unit}
                       </div>
 
                       <div>
